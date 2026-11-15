@@ -722,7 +722,7 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 123</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 124</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -3340,7 +3340,7 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
     return h;
   }
   function planWeekHtml(c) {
-    var mon = addDays(selected, -(dowOf(selected) - 1)), keys = [], perDay = [], lo = 8 * 60, hi = 19 * 60, last = 4, PX = 46, i, m;
+    var mon = addDays(selected, -(dowOf(selected) - 1)), keys = [], perDay = [], lo = 8 * 60, hi = 19 * 60, last = 6, PX = 46, i, m;
     for (i = 0; i < 7; i++) {
       var k0 = addDays(mon, i), ls0 = lessonsOn(c, k0); keys.push(k0); perDay.push(ls0); if (ls0.length && i > last) last = i;
       ls0.forEach(function (l) { lo = Math.min(lo, Math.floor(hmMin(l.f) / 60) * 60); hi = Math.max(hi, Math.ceil(hmMin(l.t) / 60) * 60); });
