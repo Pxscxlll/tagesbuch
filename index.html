@@ -264,6 +264,12 @@ body.tabdrag { -webkit-user-select: none; user-select: none; cursor: grabbing; }
 .pj-tl li.edit input[type="date"] { flex: 0 1 180px; min-width: 150px; }
 .pj-tl .btn { height: 36px; padding: 0 12px; }
 .pj-tools { display: flex; gap: 14px; }
+.pj-list { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
+.pj-list > summary { cursor: pointer; font-weight: 600; font-size: .92rem; padding: 4px 0; }
+.pj-list > summary small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.pj-list .list { margin-top: 4px; }
+.pj-ladd { display: flex; gap: 8px; margin: 8px 0 4px; } .pj-ladd input { flex: 1; min-width: 0; }
+.pj-ledit { display: flex; gap: 8px; flex-wrap: wrap; } .pj-ledit input { flex: 1 1 200px; min-width: 0; }
 .pj-team { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
 .pj-pers { display: inline-flex; align-items: center; gap: 2px; background: var(--surface-2); border: 2px solid transparent; border-radius: 10px; padding: 2px 4px 2px 2px; color: var(--fg); font: inherit; font-size: .88rem; }
 .pj-pers.on { border-color: var(--pc); }
@@ -722,7 +728,7 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 124</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 125</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -2200,6 +2206,8 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
         return so;
       }).slice(0, 300);
       o.steps.forEach(function (s) { if (s.dep && (s.dep === s.id || !o.steps.some(function (x) { return x.id === s.dep; }))) delete s.dep; });
+      // Allgemeine Liste pro Projekt: Kleinigkeiten ohne Frist, nur Text und erledigt
+      o.list = (Array.isArray(p.list) ? p.list : []).filter(function (x) { return x && typeof x.id === 'string' && typeof x.x === 'string' && x.x.trim(); }).map(function (x) { var lo = { id: x.id.slice(0, 20), x: x.x.slice(0, 200) }; if (x.done) lo.done = 1; return lo; }).slice(0, 200);
       // Schritte ohne (gültigen) Meilenstein, z. B. aus der Zeit vor den Meilensteinen, wandern in den Meilenstein „Schritte“
       var known = {}; o.ms.forEach(function (m) { known[m.id] = 1; });
       var lost = o.steps.filter(function (s) { return !s.m || !known[s.m]; });
@@ -2461,7 +2469,7 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
       '<span class="allgrp-n' + (full ? ' full' : '') + '">' + done + ' von ' + total + ' erledigt</span>' + (extra || '') + '</div>';
   }
   /* ---------- Feier beim Abhaken: Häkchen-Pop, Konfetti, Spruch, „… erledigt!“ ---------- */
-  var CELE_ACTS = { 'all-toggle': 1, 'uni-ttoggle': 1, 'ctoggle': 1, 'toggle': 1, 'pj-toggle': 1, 'term-tk': 1 }; // überall feiern (auch im Termin-Fenster), Ideen bewusst nicht
+  var CELE_ACTS = { 'all-toggle': 1, 'uni-ttoggle': 1, 'ctoggle': 1, 'toggle': 1, 'pj-toggle': 1, 'term-tk': 1, 'pj-ltoggle': 1 }; // überall feiern (auch im Termin-Fenster), Ideen bewusst nicht
   var SAYINGS = ['Erledigt, weiter so!', 'Stark!', 'Ein Punkt weniger auf der Liste.', 'Läuft bei dir.', 'Sauber gemacht!', 'Gut gemacht!'];
   var celeEls = null, celeToastT = null, celeBigT = null, fxParts = [], fxRun = false;
   function celeInit() {
@@ -2900,6 +2908,7 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
   // pjEdit: Projekt-ID oder 'new', pjDel: Projekt mit offener Rückfrage, pjStepEdit/pjStepDel: Schritt-ID, pjOpen: aufgeklappte Schrittlisten
   var pjEdit = null, pjDel = null, pjStepEdit = null, pjStepDel = null, pjOpen = {};
   // Meilensteine: pjMsOpen = aufgeklappte, pjMsEdit/pjMsDel = Meilenstein-ID, pjCnt = Anzahl für „leere Aufgaben anlegen“
+  var pjListOpen = {}, pjLEdit = null, pjLDel = null, pjLClear = null; // allgemeine Liste pro Projekt
   var PJ_TAGS = ['Recherche', 'Rechnen', 'Grafik', 'Schreiben', 'Organisation'];
   var pjFold = {};
   try { pjFold = JSON.parse(localStorage.getItem('tagesbuch:pjfold') || '{}') || {}; } catch (e) {}
@@ -3039,6 +3048,26 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
       : '<button type="button" class="btn ghost sm" data-act="pj-newp" data-pid="' + pid + '"' + dis() + '>+ Person</button>';
     return h + '</div>';
   }
+  // Allgemeine Liste pro Projekt (ohne Frist): einklappbar, standardmäßig zu, oben die Zahl der offenen Einträge
+  document.addEventListener('toggle', function (e) { var d = e.target; if (d && d.matches && d.matches('details.pj-list')) pjListOpen[d.dataset.pid] = d.open; }, true);
+  function pjNotesHtml(p) {
+    var l = p.list || (p.list = []), open = l.filter(function (x) { return !x.done; }).length, pid = esc(p.id), dn = l.length - open;
+    var h = '<details class="pj-list" data-pid="' + pid + '"' + (pjListOpen[p.id] ? ' open' : '') + '><summary>📋 Liste' + (l.length ? ' <small>' + open + ' offen</small>' : '') + '</summary>';
+    if (l.length) h += '<ul class="list">' + l.map(function (x) {
+      var at = ' data-pid="' + pid + '" data-lid="' + esc(x.id) + '"', cid = 'pjli_' + x.id;
+      if (pjLEdit === x.id) return '<li class="pj-ledit"><input id="pjleX" type="text" maxlength="200" autocomplete="off" value="' + esc(x.x) + '" aria-label="Eintrag"' + dis() + '><button type="button" class="btn" data-act="pj-lsave"' + at + dis() + '>Speichern</button><button type="button" class="btn ghost" data-act="pj-lcancel">Abbrechen</button></li>';
+      return '<li class="' + (x.done ? 'done' : '') + '"><input type="checkbox" id="' + esc(cid) + '" data-act="pj-ltoggle"' + at + (x.done ? ' checked' : '') + dis() + '>' +
+        '<label for="' + esc(cid) + '" class="item-main" style="text-transform:none;letter-spacing:0;font-size:inherit;color:inherit;font-weight:400">' + esc(x.x) + '</label>' +
+        (pjLDel === x.id
+          ? '<button type="button" class="btn ghost danger" style="height:34px" data-act="pj-ldel"' + at + dis() + '>Löschen</button><button type="button" class="btn ghost" style="height:34px" data-act="pj-lkeep">Abbrechen</button>'
+          : '<button type="button" class="del pen" data-act="pj-ledit"' + at + ' aria-label="' + esc(x.x) + ' bearbeiten">✎</button><button type="button" class="del" data-act="pj-lask"' + at + ' aria-label="' + esc(x.x) + ' löschen">×</button>') + '</li>';
+    }).join('') + '</ul>';
+    h += '<div class="pj-ladd"><input id="pjla_' + pid + '" type="text" maxlength="200" autocomplete="off" placeholder="z. B. Abbildung 3 größer machen" aria-label="Neuer Eintrag"' + dis() + '><button type="button" class="btn" data-act="pj-ladd" data-pid="' + pid + '"' + dis() + '>Hinzufügen</button></div>';
+    if (dn) h += pjLClear === p.id
+      ? '<div class="row"><span class="hint">' + dn + (dn === 1 ? ' erledigten Eintrag' : ' erledigte Einträge') + ' löschen?</span><button type="button" class="btn ghost danger" data-act="pj-lclear" data-pid="' + pid + '">Löschen</button><button type="button" class="btn ghost" data-act="pj-lclearno">Abbrechen</button></div>'
+      : '<button type="button" class="pj-tog" data-act="pj-lclearask" data-pid="' + pid + '">Erledigte entfernen</button>';
+    return h + '</details>';
+  }
   function pjViewsHtml(p) {
     var cur = pjView[p.id] || 'liste', pid = esc(p.id);
     return '<div class="pj-vrow"><div class="tmsub pj-views" role="tablist" aria-label="Ansicht">' + [['liste', 'Liste'], ['kanban', 'Kanban'], ['zeit', 'Zeitplan']].map(function (v) { return '<button type="button" role="tab" data-act="pj-view" data-pid="' + pid + '" data-v="' + v[0] + '" aria-selected="' + (cur === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
@@ -3088,10 +3117,10 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
         (left === null ? '' : '<div class="pj-goal"><b>' + left + '</b><small>' + (Math.abs(left) === 1 ? 'Tag' : 'Tage') + (left < 0 ? ' über dem Ziel' : ' bis zum Ziel') + '</small></div>') +
         '<button type="button" class="del pen" data-act="pj-edit" data-pid="' + esc(p.id) + '" aria-label="Projekt ' + esc(p.name) + ' bearbeiten">✎</button></div>' +
         (n ? '<div class="pj-prog"><span class="pbar" aria-hidden="true"><i style="width:' + Math.round(nd / n * 100) + '%"></i></span><span>' + nd + ' von ' + n + (n === 1 ? ' Aufgabe' : ' Aufgaben') + ' · ' + p.ms.filter(function (m) { return pjMsDone(p, m); }).length + ' von ' + p.ms.length + (p.ms.length === 1 ? ' Meilenstein' : ' Meilensteinen') + (pjHours(p) ? ' · ' + pjFmtH(pjHours(p, true)) + ' von ' + pjFmtH(pjHours(p)) + ' Std' : '') + '</span></div>' : '') +
-        (fold ? '' : nx ? '<div class="pj-next"><span aria-hidden="true">👉</span><span class="x">' + esc(nx.x) + '<small>Nächster Schritt' + (nx.d ? ' · bis ' + pjFmt(nx.d) : '') + '</small></span>' + (nx.d ? pjChip(nx.d) : '') + '</div>'
-          : '<div class="pj-next"><span aria-hidden="true">' + (n ? '🎉' : '📝') + '</span><span class="x">' + (n ? 'Alle Aufgaben erledigt!' : p.ms.length ? 'Noch keine Aufgaben. Klapp einen Meilenstein auf und leg welche an.' : 'Noch keine Meilensteine. Leg unten den ersten an.') + '</span></div>') +
+        // „Nächster Schritt“ entfernt (nahm zu viel Platz weg); der leuchtende Punkt im Zeitstrahl zeigt ihn weiter
+        (fold || p.ms.length ? '' : '<p class="hint" style="margin:8px 0 0">Noch keine Meilensteine. Leg unten den ersten an.</p>') +
         '<button type="button" class="pj-tog" data-act="pj-open" data-pid="' + esc(p.id) + '" aria-expanded="' + open + '"' + (fold ? ' hidden' : '') + '>' + (open ? 'Meilensteine ausblenden ▲' : 'Alle Meilensteine ▼') + '</button>' +
-        (fold ? '' : pjViewsHtml(p)) +
+        (fold ? '' : pjNotesHtml(p) + pjViewsHtml(p)) +
         (!fold && (pjView[p.id] || 'liste') === 'kanban' ? pjKanbanHtml(p) : '') +
         (!fold && (pjView[p.id] || 'liste') === 'zeit' ? pjGanttHtml(p) : '') +
         (!fold && pjReport[p.id] ? '<pre class="pj-rep">' + esc(pjReportText(p)) + '</pre><button type="button" class="btn ghost" data-act="pj-copy" data-pid="' + esc(p.id) + '">Text kopieren</button>' : '') +
@@ -3182,6 +3211,23 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
       var nln = v('pjsL'); if (/^https?:\/\//i.test(nln)) fs.ln = nln.slice(0, 300); else delete fs.ln;
       pjSort(f.p); pjStepEdit = null; saveUni(); renderCal();
     }
+    // Allgemeine Liste pro Projekt
+    else if (act === 'pj-ladd' && p) {
+      var lx = v('pjla_' + pid); if (!lx) return true;
+      (p.list || (p.list = [])).push({ id: uid(), x: lx.slice(0, 200) }); pjListOpen[pid] = true; saveUni();
+    }
+    else if (act === 'pj-ledit') { pjLEdit = b.dataset.lid; pjLDel = null; }
+    else if (act === 'pj-lcancel') pjLEdit = null;
+    else if (act === 'pj-lsave' && p) {
+      var lxe = v('pjleX'), le = (p.list || []).filter(function (x) { return x.id === b.dataset.lid; })[0];
+      if (!le || !lxe) return true; le.x = lxe.slice(0, 200); pjLEdit = null; saveUni();
+    }
+    else if (act === 'pj-lask') { pjLDel = b.dataset.lid; pjLEdit = null; }
+    else if (act === 'pj-lkeep') pjLDel = null;
+    else if (act === 'pj-ldel' && p) { p.list = (p.list || []).filter(function (x) { return x.id !== b.dataset.lid; }); pjLDel = null; saveUni(); }
+    else if (act === 'pj-lclearask') pjLClear = pid;
+    else if (act === 'pj-lclearno') pjLClear = null;
+    else if (act === 'pj-lclear' && p) { p.list = (p.list || []).filter(function (x) { return !x.done; }); pjLClear = null; saveUni(); }
     // Team, Ansichten, Filter, Kanban, Statusbericht
     else if (act === 'pj-view') pjView[pid] = b.dataset.v;
     else if (act === 'pj-filter') pjFilter[pid] = (pjFilter[pid] === b.dataset.who) ? '' : b.dataset.who;
@@ -5244,8 +5290,8 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
     if (e.key !== 'Enter' || !ready) return;
     if (e.target.matches && e.target.matches('.srow[data-act]')) { e.preventDefault(); e.target.click(); return; }
     if (e.target.tagName !== 'INPUT') return;
-    var box = e.target.closest('.pj-form, .pj-tl li.edit, .pj-medit, .pj-addp'); if (!box) return;
-    var b = box.querySelector('[data-act="pj-save"], [data-act="pj-ssave"], [data-act="pj-msave"], [data-act="pj-addp"]');
+    var box = e.target.closest('.pj-form, .pj-tl li.edit, .pj-medit, .pj-addp, .pj-ladd, .pj-ledit'); if (!box) return;
+    var b = box.querySelector('[data-act="pj-save"], [data-act="pj-ssave"], [data-act="pj-msave"], [data-act="pj-addp"], [data-act="pj-ladd"], [data-act="pj-lsave"]');
     if (b) { e.preventDefault(); pjAction(b.dataset.act, b); }
   });
   elPanel.addEventListener('change', function (e) {
@@ -5281,6 +5327,13 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
         commit(ak);
       }
       renderPanel(); renderCal();
+      return;
+    }
+    if (el.dataset && el.dataset.act === 'pj-ltoggle' && ready) {
+      var lp = pjList().filter(function (x) { return x.id === el.dataset.pid; })[0], li0 = lp && (lp.list || []).filter(function (x) { return x.id === el.dataset.lid; })[0];
+      if (!li0) return;
+      if (el.checked) li0.done = 1; else delete li0.done;
+      saveUni(); renderPanel();
       return;
     }
     if (el.dataset && el.dataset.act === 'pj-toggle' && ready) {
