@@ -404,17 +404,27 @@ body.fort .grid #dayCard { display: block; }
 .hbttl span { font-size: .78rem; color: #c3c9ee; }
 .hbsw { position: absolute; right: 10px; top: 10px; display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: rgba(6, 8, 18, .6); }
 .hbsw button { border: 0; background: transparent; color: #c3c9ee; border-radius: 6px; padding: 6px 10px; font: inherit; font-size: .8rem; font-weight: 500; cursor: pointer; }
-.hbsw button:hover { color: #fff; }
+.hbpic .hbsw button:not(:disabled):hover { color: #fff; background: rgba(255, 255, 255, .12); }
+.hbsw button:disabled { opacity: .3; cursor: default; }
 .hbsw button[aria-selected="true"] { background: rgba(255, 255, 255, .18); color: #fff; }
+/* Zeitraum: am PC oben mittig, am Handy eigene Zeile unter dem Titel */
+.hbper { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+.hbper .hbsw { position: static; }
+.hbnav { align-items: center; }
+.hbnav b { min-width: 84px; text-align: center; font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.hbnav button { padding: 6px 11px; }
 .hbbar { position: absolute; left: 14px; right: 14px; bottom: 10px; font-size: .78rem; color: #dfe4ff; text-align: right; text-shadow: 0 1px 4px #060812; }
 .hbleg { display: flex; flex-wrap: wrap; gap: 2px 12px; text-align: left; }
 .hbleg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
 .hbgo { display: block; }
 .hbtrk { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .16); margin-top: 4px; overflow: hidden; }
 .hbbar u { display: block; height: 100%; border-radius: 3px; background: #2DD4BF; }
+@media (max-width: 820px) { .hbper { top: 56px; left: 10px; right: 10px; transform: none; justify-content: space-between; } }
 @media (max-width: 600px) {
   .hbttl { left: 11px; top: 8px; } .hbttl b { font-size: .95rem; } .hbttl span { font-size: .72rem; }
   .hbsw { right: 7px; top: 7px; } .hbsw button { padding: 6px 8px; font-size: .75rem; }
+  .hbper { top: 50px; left: 7px; right: 7px; transform: none; justify-content: space-between; gap: 4px; }
+  .hbnav b { min-width: 70px; font-size: .75rem; }
   .hbbar { left: 11px; right: 11px; bottom: 8px; font-size: .74rem; }
 }
 .tmhead-ev .tmsub { margin-bottom: 0; }
@@ -755,7 +765,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 130</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 131</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -2689,7 +2699,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     var r = el.getBoundingClientRect(), col = getComputedStyle(el).getPropertyValue('--accent').trim(), sel = 'input[data-act="' + ds.act + '"]';
     ['id', 'tid', 'iid', 'sid', 'k', 'kind'].forEach(function (a) { if (ds[a]) sel += '[data-' + a + '="' + CSS.escape(ds[a]) + '"]'; });
     // Fortschritt: Meilenstein vor dem Abhaken merken
-    var hb0 = tabExists('all') ? hbStage(hbData().n) : 99;
+    var hb0 = tabExists('all') ? hbStage(hbData(hbRange(0)).n) : 99;
     // Fach der abgehakten Aufgabe merken (Stand vor dem Abhaken), um „Fach erledigt“ zu erkennen
     var fa = null, fs0 = null;
     if (ds.act === 'term-tk' || (uniActive() && (ds.act === 'toggle' || ds.act === 'uni-ttoggle'))) {
@@ -2737,8 +2747,8 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
         if (!fs0.all && fs1.all) { celebrate(r.left + r.width / 2, r.top + r.height / 2, fa, fcl, msg, 'Alle Aufgaben in diesem Fach sind geschafft.'); return; }
         if (!fs0.today && fs1.today) { celebrate(r.left + r.width / 2, r.top + r.height / 2, fa + ' – für heute', fcl, msg, 'Alles, was heute für dieses Fach anstand, ist geschafft.'); return; }
       }
-      var hb1 = hb0 < 99 ? hbStage(hbData().n) : 0;
-      if (hb1 > hb0) { celebrate(r.left + r.width / 2, r.top + r.height / 2, HB_NAMES[hbView][hb1] + ' 🎉', col, null, '🏁 Meilenstein ' + hb1 + ' von ' + (HB_AT.length - 1) + ' erreicht!' + (full ? ' Und „' + h1.dataset.name + '“ komplett erledigt.' : ''), true); return; }
+      var hb1 = hb0 < 99 ? hbStage(hbData(hbRange(0)).n) : 0;
+      if (hb1 > hb0) { celebrate(r.left + r.width / 2, r.top + r.height / 2, HB_NAMES[hbView][hb1] + ' 🎉', col, null, '🏁 Meilenstein ' + hb1 + ' von ' + (HB_AT.length - 1) + ' erreicht' + (hbPer === 'all' ? '' : ' (' + hbRange(0).t + ')') + '!' + (full ? ' Und „' + h1.dataset.name + '“ komplett erledigt.' : ''), true); return; }
       celebrate(r.left + r.width / 2, r.top + r.height / 2, full ? h1.dataset.name : null, col, msg, sub);
     }, 0);
   }, true);
@@ -3609,13 +3619,14 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   }
   function hbHash(s) { for (var h = 7, i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 99991; return h; }
   // Alles Abgehakte der Reihe nach: { t: [{ h (Kategorie), k, key, sd (Zufallszahl), n (Punkte bis hier), full, last }], n, fulls, cats, cnt }
-  function hbData() {
+  function hbData(R) {
     if (ready && progTrack()) { saveProg(); scheduleSync(); }
     var byDay = {}, t = [], n = 0, fulls = 0, cnt = [0, 0, 0, 0, 0, 0], catOf = {};
     deletedTabs.concat(customTabs).forEach(function (c) { catOf[c.id] = isHabit(c) ? 0 : isPhysio(c) ? 1 : isUni(c) ? 2 : isTodoTab(c) ? 3 : 5; });
     Object.keys(PROG).forEach(function (id) { (byDay[PROG[id][0]] = byDay[PROG[id][0]] || []).push({ key: id, h: PROG[id][1], id: id }); });
     Object.keys(days).forEach(function (k) { if (k <= todayKey && days[k].checks && Object.keys(days[k].checks).length) byDay[k] = byDay[k] || []; });
     Object.keys(byDay).sort().forEach(function (k) {
+      if (R && (k < R.a || k > R.b)) return;
       var ck = k <= todayKey && days[k] && days[k].checks || {}, due = 0, open = 0, rt = [];
       Object.keys(ck).sort().forEach(function (tid) { Object.keys(ck[tid]).sort().forEach(function (id) { if (ck[tid][id]) rt.push({ key: tid + '/' + id + '@' + k, h: catOf[tid] == null ? 5 : catOf[tid], id: id }); }); });
       if (rt.length) customTabs.forEach(function (c) { (c.items || []).forEach(function (it) { if (itemDue(it, k)) { due++; if (!isChecked(k, c.id, it.id)) open++; } }); });
@@ -3626,6 +3637,28 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       byDay[k].forEach(function (x) { n += 1; add(x, false, false); });
     });
     return { t: t, n: Math.round(n * 1000) / 1000, fulls: fulls, cnt: cnt, cats: [0, 1, 2, 3, 4, 5].filter(function (i) { return cnt[i]; }) };
+  }
+  /* Zeiträume: Alltime | Jahr | Semester. Semesterbeginne der HSBI (praxisintegriert, Minden/Gütersloh, Stand Juni 2026);
+     alles vor dem 03.08.2026 steht nicht in der Übersicht und ist nach demselben Muster geschätzt. */
+  var HB_SEM = ['2024-02-05', '2024-08-05', '2025-02-03', '2025-08-04', '2026-02-02', '2026-08-03', '2027-02-01', '2027-08-02', '2028-01-31', '2028-07-31', '2029-01-29', '2029-07-30',
+    '2030-01-28', '2030-07-29', '2031-01-27', '2031-07-28', '2032-02-02', '2032-08-02', '2033-01-31'];
+  var hbPer = 'all', hbOff = 0; // hbOff: 0 = laufender Zeitraum, 1 = der davor …
+  try { var hbp0 = localStorage.getItem('tagesbuch:hbper'); if (hbp0 === 'year' || hbp0 === 'sem') hbPer = hbp0; } catch (e) {}
+  function hbRange(off) {
+    if (hbPer === 'year') { var y = +todayKey.slice(0, 4) - off; return { a: y + '-01-01', b: y + '-12-31', t: String(y) }; }
+    if (hbPer === 'sem') {
+      var i = 0; HB_SEM.forEach(function (s, j) { if (s <= todayKey) i = j; });
+      i = Math.max(0, i - off);
+      var a = HB_SEM[i], yy = +a.slice(0, 4), so = +a.slice(5, 7) < 5;
+      return { a: a, b: HB_SEM[i + 1] ? addDays(HB_SEM[i + 1], -1) : '9999-12-31', t: so ? 'SoSe ' + yy : 'WiSe ' + (yy % 100) + '/' + ((yy + 1) % 100), first: !i };
+    }
+    return null;
+  }
+  function hbFirst() { // frühester Tag mit etwas Abgehaktem
+    var f = todayKey;
+    Object.keys(PROG).forEach(function (id) { if (PROG[id][0] < f) f = PROG[id][0]; });
+    Object.keys(days).forEach(function (k) { if (k < f && days[k].checks && Object.keys(days[k].checks).length) f = k; });
+    return f;
   }
   function hbStage(n) { var s = 0; HB_AT.forEach(function (a, i) { if (n >= a) s = i; }); return s; }
   function hbRnd(n) { var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
@@ -3753,10 +3786,11 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   }
   // Gezeichnet wird auf ein Canvas: Der eigene Dunkelmodus mancher Handy-Browser (z. B. Samsung) färbt SVG um, ein Canvas nicht.
   var hbRun = 0, hbLast = null;
+  function hbTop(box) { var p = box.querySelector('.hbper'); return Math.max(62, p.offsetTop + p.offsetHeight + 6); }
   function hbPaint(D) {
     var box = elPanel.querySelector('.hbpic'), cv = box && box.querySelector('canvas'); if (!cv) return;
     var W = box.clientWidth, H = box.clientHeight, dpr = Math.min(3, window.devicePixelRatio || 1), run = ++hbRun; if (!W) return;
-    var bar = box.querySelector('.hbbar').offsetHeight, B = { W: W, H: H, t: 62, b: H - bar - 20 };
+    var bar = box.querySelector('.hbbar').offsetHeight, B = { W: W, H: H, t: hbTop(box), b: H - bar - 20 };
     var sc = (hbView === 'baum' ? hbBaum : hbGalaxie)(D, B), g = cv.getContext('2d'), bk = document.createElement('canvas'), bg = bk.getContext('2d');
     cv.width = bk.width = Math.round(W * dpr); cv.height = bk.height = Math.round(H * dpr);
     bg.scale(dpr, dpr); sc.back(bg);
@@ -3777,7 +3811,9 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     frame();
   }
   function renderFort() {
-    var D = hbData(), NM = HB_NAMES[hbView], si = hbStage(D.n), last = HB_AT.length - 1, p = si < last ? (D.n - HB_AT[si]) / (HB_AT[si + 1] - HB_AT[si]) : 1;
+    hbData(); // neue Häkchen zuerst merken
+    var R = hbRange(hbOff), past = !!R && hbOff > 0, more = !!R && !R.first && hbFirst() < R.a;
+    var D = hbData(R), NM = HB_NAMES[hbView], si = hbStage(D.n), last = HB_AT.length - 1, p = si < last ? (D.n - HB_AT[si]) / (HB_AT[si + 1] - HB_AT[si]) : 1;
     var go = si < last ? 'noch ' + Math.ceil(HB_AT[si + 1] - D.n) + ' Punkte bis „' + NM[si + 1] + '“' : 'alle Meilensteine erreicht';
     // Neue Sterne seit dem letzten Ansehen erscheinen mit einem Pop
     var now = {}, fresh = {}, any = false;
@@ -3788,8 +3824,11 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       '<div class="hbttl"><b>' + NM[si] + '</b><span>' + si + ' von ' + last + ' Meilensteinen</span></div>' +
       '<div class="hbsw" role="tablist" aria-label="Bild wählen">' + [['galaxie', 'Galaxie'], ['baum', 'Sternenbaum']].map(function (v) {
         return '<button type="button" role="tab" data-act="hb-view" data-v="' + v[0] + '" aria-selected="' + (hbView === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="hbper"><div class="hbsw" role="tablist" aria-label="Zeitraum">' + [['all', 'Alltime'], ['year', 'Jahr'], ['sem', 'Semester']].map(function (v) {
+        return '<button type="button" role="tab" data-act="hb-per" data-v="' + v[0] + '" aria-selected="' + (hbPer === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
+      (R ? '<div class="hbsw hbnav"><button type="button" data-act="hb-nav" data-v="1" aria-label="Früher"' + (more ? '' : ' disabled') + '>‹</button><b>' + R.t + '</b><button type="button" data-act="hb-nav" data-v="-1" aria-label="Später"' + (past ? '' : ' disabled') + '>›</button></div>' : '') + '</div>' +
       '<div class="hbbar"><div class="hbleg">' + D.cats.map(function (i) { return '<span><i style="background:' + hbCol(i) + '"></i>' + HB_CATS[i][0] + ' ' + D.cnt[i] + '</span>'; }).join('') + '</div>' +
-      '<span class="hbgo">' + (D.n ? go : 'Hak etwas ab, dann erscheint dein erster Stern.') + '</span><div class="hbtrk"><u style="width:' + hbF(p * 100) + '%"></u></div></div></div>';
+      '<span class="hbgo">' + (past ? (D.n ? Math.floor(D.n) + ' Punkte gesammelt' : 'In diesem Zeitraum ist nichts abgehakt.') : D.n ? go : 'Hak etwas ab, dann erscheint dein erster Stern.') + '</span><div class="hbtrk"><u style="width:' + hbF(p * 100) + '%"></u></div></div></div>';
     hbLast = D; hbPaint(D);
   }
   function renderCustomBase(c0) {
@@ -4599,6 +4638,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     if (!b) return;
     addingTab = false; delTabAsk = false;
     tab = b.dataset.tab; wtab = tab;
+    if (hbOff) { hbOff = 0; hbKnown = null; }
     try { localStorage.setItem('tagesbuch:tab', tab); localStorage.setItem('tagesbuch:wtab', wtab); } catch (err) {}
     renderTabs(); renderPanel(); renderEvents();
     renderCal();
@@ -4849,6 +4889,11 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     }
     // Tag/Woche im Stundenplan ist dieselbe Einstellung wie oben (Tag | Woche | Monat | Jahr)
     if (act === 'plan-view') { setVMode(b.dataset.v === 'day' ? 'day' : 'week'); return; }
+    if (act === 'hb-per' || act === 'hb-nav') {
+      if (act === 'hb-per') { hbPer = b.dataset.v; hbOff = 0; try { localStorage.setItem('tagesbuch:hbper', hbPer); } catch (er) {} }
+      else hbOff = Math.max(0, hbOff + +b.dataset.v);
+      hbKnown = null; renderPanel(); return; // kein Pop beim Umschalten
+    }
     if (act === 'hb-view') { hbView = b.dataset.v === 'baum' ? 'baum' : 'galaxie'; try { localStorage.setItem('tagesbuch:hbview', hbView); } catch (er) {} renderPanel(); return; }
     if (act === 'ev-uni') { evUni = b.dataset.v === '1'; try { localStorage.setItem('tagesbuch:evuni', evUni ? '1' : '0'); } catch (er) {} renderPanel(); renderEvents(); return; }
     if (act === 'ev-open') {
