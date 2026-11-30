@@ -393,7 +393,7 @@ button.pj-pers { padding: 6px 12px; }
 .tmsub button[aria-selected="true"] { background: var(--surface); color: var(--accent); box-shadow: 0 0 0 1px var(--line); }
 .tmhead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 /* Fortschritt: Bild (immer dunkel, in beiden Designs) */
-.hbpic { position: relative; border-radius: 14px; overflow: hidden; background: #060812; color: #fff; flex: none; }
+.hbpic { position: relative; border-radius: 14px; overflow: hidden; background: #060812; color: #fff; flex: none; will-change: transform; }
 .hbpic canvas { display: block; width: 100%; height: 100%; }
 /* ohne Kartenrahmen, das Bild reicht bis an den Rand */
 body.fort #dayCard { padding: 0; border: 0; background: none; }
@@ -717,6 +717,8 @@ textarea.autogrow { resize: none; overflow: hidden; }
 .gnote[hidden] { display: none; }
 /* Solange der Hinweis schwebt, unten mehr Platz, damit sich alles über ihn hinaus scrollen lässt */
 body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
+/* „Fortschritt“ füllt den Bildschirm genau: Hinweis darf dort keinen Scrollplatz schaffen, sonst springt das Bild */
+body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 .gnote button { pointer-events: auto; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
@@ -753,7 +755,7 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 129</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 130</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -3760,11 +3762,12 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
     bg.scale(dpr, dpr); sc.back(bg);
     var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, last = 0;
     if (calm) hbNewAt = 0;
+    var step = window.matchMedia && matchMedia('(hover: hover)').matches ? 32 : 100;
     function frame() {
       if (run !== hbRun || !cv.isConnected) return;
       var now = Date.now(), pop = now - hbNewAt < 1000;
-      // Außer beim Pop reichen 10 Bilder pro Sekunde (schont den Akku)
-      if (pop || now - last >= 100) {
+      // Außer beim Pop: am PC 30, am Handy 10 Bilder pro Sekunde (schont den Akku)
+      if (pop || now - last >= step) {
         last = now;
         g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(bk, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
         sc.front(g, now, calm ? 0 : -(now / 240000 % 1) * 2 * Math.PI);
@@ -4554,6 +4557,8 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
   elTabs.addEventListener('pointermove', function (e) {
     var st = tdrag;
     if (!st || e.pointerId !== st.id) return;
+    // Maustaste außerhalb der Leiste losgelassen: nicht beim bloßen Drüberfahren weiterziehen
+    if (st.mouse && !(e.buttons & 1)) { endTabDrag(true); suppressTabClick = false; return; }
     if (!st.active) {
       var moved = Math.abs(e.clientX - st.x0) > 6 || Math.abs(e.clientY - st.y0) > 6;
       if (st.mouse) { if (moved) liftTab(st); else return; }
@@ -4583,8 +4588,8 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
     if (save) { tabOrder = tabButtons().map(function (x) { return x.dataset.tab; }); saveTabOrder(); }
     renderTabs();
   }
-  elTabs.addEventListener('pointerup', function () { endTabDrag(true); });
-  elTabs.addEventListener('pointercancel', function () { endTabDrag(true); });
+  window.addEventListener('pointerup', function () { endTabDrag(true); });
+  window.addEventListener('pointercancel', function () { endTabDrag(true); });
 
   elTabs.addEventListener('click', function (e) {
     if (suppressTabClick) { suppressTabClick = false; e.preventDefault(); return; }
