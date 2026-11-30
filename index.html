@@ -40,7 +40,7 @@
     --k-events: #D49DEC; --k-weight: #6AD8B8; --k-sport: #FF7A59; --k-tasks: #7FD4F5;
     --k-uni: #8C9EFF; --k-physio: #F2A54A; --k-note: #D9C3A0; --k-ideas: #F5D94E; --k-habits: #2DD4BF; --k-ink: #0B1511;
     --acc-silber: #E3E9E6; --acc-rosa: #FF8FB8; --acc-limette: #B8E65A;
-    color-scheme: dark;
+    color-scheme: only dark;
   }
 }
 :root[data-theme="dark"] {
@@ -58,7 +58,7 @@
   --k-events: #D49DEC; --k-weight: #6AD8B8; --k-sport: #FF7A59; --k-tasks: #7FD4F5;
   --k-uni: #8C9EFF; --k-physio: #F2A54A; --k-note: #D9C3A0; --k-ideas: #F5D94E; --k-habits: #2DD4BF; --k-ink: #0B1511;
   --acc-silber: #E3E9E6; --acc-rosa: #FF8FB8; --acc-limette: #B8E65A;
-  color-scheme: dark;
+  color-scheme: only dark;
 }
 /* Akzentfarbe (Einstellungen, pro Gerät): gilt für alles, was zu keinem Tab gehört */
 :root[data-accent="silber"] { --accent: var(--acc-silber); --accent-ink: var(--k-ink); }
@@ -394,8 +394,11 @@ button.pj-pers { padding: 6px 12px; }
 .tmhead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 /* Fortschritt: Bild (immer dunkel, in beiden Designs) */
 .hbpic { position: relative; border-radius: 14px; overflow: hidden; background: #060812; color: #fff; flex: none; }
-.hbpic svg { display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.hbpic svg text { font-size: 18px; font-weight: 600; stroke: #060812; stroke-width: 4px; paint-order: stroke; }
+.hbpic canvas { display: block; width: 100%; height: 100%; }
+/* ohne Kartenrahmen, das Bild reicht bis an den Rand */
+body.fort #dayCard { padding: 0; border: 0; background: none; }
+body.fort #scroller { padding-bottom: 12px; }
+body.fort .grid #dayCard { display: block; }
 .hbttl { position: absolute; left: 14px; top: 11px; line-height: 1.25; pointer-events: none; text-shadow: 0 1px 4px #060812; }
 .hbttl b { display: block; font-size: 1.1rem; }
 .hbttl span { font-size: .78rem; color: #c3c9ee; }
@@ -409,17 +412,11 @@ button.pj-pers { padding: 6px 12px; }
 .hbgo { display: block; }
 .hbtrk { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .16); margin-top: 4px; overflow: hidden; }
 .hbbar u { display: block; height: 100%; border-radius: 3px; background: #2DD4BF; }
-.hbdreh { animation: hbdreh 240s steps(2400) infinite; }
-@keyframes hbdreh { to { transform: rotate(-360deg); } }
-.hbnew { transform-box: fill-box; transform-origin: center; animation: hbnew .9s cubic-bezier(.3, 1.7, .5, 1); }
-@keyframes hbnew { 0% { transform: scale(0); } 60% { transform: scale(2.2); } 100% { transform: scale(1); } }
 @media (max-width: 600px) {
-  .hbpic svg text { font-size: 22px; }
   .hbttl { left: 11px; top: 8px; } .hbttl b { font-size: .95rem; } .hbttl span { font-size: .72rem; }
   .hbsw { right: 7px; top: 7px; } .hbsw button { padding: 6px 8px; font-size: .75rem; }
   .hbbar { left: 11px; right: 11px; bottom: 8px; font-size: .74rem; }
 }
-@media (prefers-reduced-motion: reduce) { .hbdreh, .hbnew { animation: none; } }
 .tmhead-ev .tmsub { margin-bottom: 0; }
 .tmhead b { flex: 1; min-width: 0; font-family: var(--font-display); font-size: 1.02rem; }
 .tmtt { display: grid; grid-template-columns: 38px repeat(var(--cols), minmax(0, 1fr)); position: relative; }
@@ -756,7 +753,7 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 126</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 127</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -1443,6 +1440,7 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
     } else {
       t = String(y);
     }
+    if (vmode === 'day' && innerWidth <= 640) t = WDLONG[d.getDay()].slice(0, 2) + ', ' + d.getDate() + '. ' + MONTHS[d.getMonth()] + (d.getFullYear() === parseKey(todayKey).getFullYear() ? '' : ' ' + d.getFullYear()) + (selected === todayKey ? ' (heute)' : '');
     elMonth.textContent = t;
     renderRing();
   }
@@ -3621,7 +3619,7 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
       if (rt.length) customTabs.forEach(function (c) { (c.items || []).forEach(function (it) { if (itemDue(it, k)) { due++; if (!isChecked(k, c.id, it.id)) open++; } }); });
       var full = due > 0 && !open, v = rt.length ? 5 / Math.max(due, rt.length) : 0, n0 = n, dn = daysBetween('2020-01-01', k);
       if (full) fulls++;
-      function add(x, fl, last) { cnt[x.h]++; t.push({ h: x.h, k: k, key: x.key, sd: hbHash(x.id) + dn * 3, n: n, full: fl, last: last }); }
+      function add(x, fl, last) { cnt[x.h]++; t.push({ h: x.h, k: k, key: x.key, sd: hbHash(x.id + '@' + dn * 37), n: n, full: fl, last: last }); }
       rt.forEach(function (x, i) { n = n0 + v * (i + 1); add(x, full, i === rt.length - 1); });
       byDay[k].forEach(function (x) { n += 1; add(x, false, false); });
     });
@@ -3631,7 +3629,6 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
   function hbRnd(n) { var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
   function hbF(n) { return n.toFixed(1); }
   function hbCol(h) { return HB_CATS[h][1]; }
-  function hbCls(c) { return hbNewSet[c.key] && Date.now() - hbNewAt < 1200 ? ' class="hbnew"' : ''; }
   // Bei sehr vielen Häkchen ältere ausdünnen, damit das Bild flüssig bleibt
   function hbThin(t) {
     var MAX = 1500, keep = 300, old = t.length - keep;
@@ -3640,74 +3637,149 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
     for (var i = 0; i < MAX - keep; i++) out.push(t[Math.floor(i * step)]);
     return out.concat(t.slice(old));
   }
-  function hbSky() { // reicht weit über das Bild hinaus (breite und hohe Fenster)
-    for (var i = 0, h = ''; i < 420; i++) h += '<circle cx="' + hbF(hbRnd(i) * 2400 - 800) + '" cy="' + hbF(hbRnd(i + 900) * 1300 - 420) + '" r="' + hbF(.4 + hbRnd(i + 70) * .8) + '" fill="#fff" opacity="' + hbF(.15 + hbRnd(i + 33) * .45) + '"/>';
-    return h;
+  function hbPop(c, now) { // Größe eines neuen Sterns während des Pops (1 = fertig)
+    if (!hbNewSet[c.key]) return 1;
+    var a = (now - hbNewAt) / 900; if (a >= 1) return 1;
+    return a < .6 ? a / .6 * 2.2 : 2.2 - (a - .6) / .4 * 1.2;
   }
-  function hbGalaxie(D, tall) {
-    var N = D.n, si = hbStage(N), NM = HB_NAMES.galaxie, A = Math.max(1, D.cats.length), FX = tall ? 1.06 : 1.12, FY = tall ? .98 : .62, rep = Math.max(1, Math.ceil(4 / A)), slots = A * rep;
+  function hbGlow(g, x, y, rx, ry, stops) {
+    var gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); stops.forEach(function (s) { gr.addColorStop(s[0], s[1]); });
+    g.save(); g.translate(x, y); g.scale(rx, ry); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore();
+  }
+  function hbDot(g, x, y, r, col, al) { g.globalAlpha = al; g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  function hbSky(g, W, H) {
+    for (var i = 0, n = Math.min(260, Math.round(W * H / 1500)); i < n; i++) hbDot(g, hbRnd(i) * W, hbRnd(i + 900) * H, .4 + hbRnd(i + 70) * .7, '#fff', .2 + hbRnd(i + 33) * .5);
+    g.globalAlpha = 1;
+  }
+  // Beide liefern { back: fester Hintergrund, front(g, now): Sterne, spin: dreht sich }. B = freier Bereich { W, H, t (oben), b (unten) }
+  function hbGalaxie(D, B) {
+    var N = D.n, si = hbStage(N), NM = HB_NAMES.galaxie, cx = B.W / 2, cy = (B.t + B.b - 10) / 2, hh = (B.b - B.t - 10) / 2, hw = B.W / 2 - 14;
+    var fy = Math.max(.55, Math.min(.95, hh / hw)), u = Math.min(hw, (hh - 12) / fy) / 240;
     function rad(n) { return 14 + 22 * Math.sqrt(n / 5); }
-    var far = Math.max(rad(N), rad(HB_AT[Math.min(si + 1, HB_AT.length - 1)])), Z = Math.min(1, 240 / far);
-    var h = '<defs><radialGradient id="hbS"><stop stop-color="#241f4a"/><stop offset="1" stop-color="#060812"/></radialGradient><radialGradient id="hbK"><stop stop-color="#fffbe8"/><stop offset=".3" stop-color="#ffd98a" stop-opacity=".8"/><stop offset="1" stop-color="#ff9d6b" stop-opacity="0"/></radialGradient>' +
-      D.cats.map(function (ci, i) { var c = hbCol(ci); return '<radialGradient id="hbN' + i + '"><stop stop-color="' + c + '" stop-opacity=".34"/><stop offset="1" stop-color="' + c + '" stop-opacity="0"/></radialGradient>'; }).join('') + '</defs>' +
-      '<rect x="-900" y="-900" width="2600" height="2300" fill="#060812"/><ellipse cx="400" cy="218" rx="640" ry="' + (tall ? 600 : 330) + '" fill="url(#hbS)"/>' + hbSky();
-    HB_AT.forEach(function (a, i) {
-      if (i < 2) return;
-      var r = rad(a) * Z, ok = i <= si, nx = i === si + 1;
-      h += '<ellipse cx="400" cy="218" rx="' + hbF(r * FX) + '" ry="' + hbF(r * FY) + '" fill="none" stroke="' + (ok ? '#ffd98a' : '#cfd6ff') + '" stroke-opacity="' + (ok ? .4 : nx ? .75 : .13) + '" stroke-width="' + (nx ? 1.6 : 1.1) + '"' + (ok ? '' : ' stroke-dasharray="4 6"') + '/>';
+    var far = Math.max(rad(N), rad(HB_AT[Math.min(si + 1, HB_AT.length - 1)])), Z = Math.min(1, 240 / far) * u;
+    // Vier Arme, alle Kategorien gemischt: so bleibt die Galaxie rund, auch wenn eine Kategorie überwiegt
+    var stars = hbThin(D.t).map(function (c) {
+      var q = Math.sqrt(c.n / 5), r = 14 + 22 * q, w = 9 + r * .09, an = Math.floor(hbRnd(c.sd * 3 + c.h * 17) * 4) * Math.PI / 2 + .42 * q;
+      return { c: c, x: Math.cos(an) * r + (hbRnd(c.h * 999 + c.sd) - .5) * w * 2, y: Math.sin(an) * r + (hbRnd(c.h * 777 + c.sd) - .5) * w * 2, r: (c.full ? 2.6 : 2.1) + hbRnd(c.sd + c.h) * .9 };
     });
-    var neb = '', arms = '', lab = '';
-    function at(s, q, r) { var an = s * 2 * Math.PI / slots + .42 * q; return [Math.cos(an) * r, Math.sin(an) * r]; }
-    if (N >= 15 && D.cats.length) for (var s = 0; s < slots; s++) for (var j = 1; j <= 4; j++) {
-      var q0 = Math.sqrt(N / 5) * j / 4, r0 = 14 + 22 * q0, p0 = at(s, q0, r0);
-      neb += '<circle cx="' + hbF(p0[0]) + '" cy="' + hbF(p0[1]) + '" r="' + hbF(16 + r0 * .3) + '" fill="url(#hbN' + s % A + ')"/>';
+    var neb = [], NC = ['124,92,255', '64,132,255', '226,92,190', '45,180,200'];
+    if (N >= 15) for (var s = 0; s < 4; s++) for (var j = 1; j <= 4; j++) {
+      var q0 = Math.sqrt(N / 5) * j / 4, r0 = 14 + 22 * q0, a0 = s * Math.PI / 2 + .42 * q0;
+      neb.push({ x: Math.cos(a0) * r0, y: Math.sin(a0) * r0, r: 18 + r0 * .34, c: NC[s] });
     }
-    hbThin(D.t).forEach(function (c) {
-      var sd = c.sd, q = Math.sqrt(c.n / 5), r = 14 + 22 * q, w = 8 + r * .07;
-      var p = at(D.cats.indexOf(c.h) + A * (Math.floor(hbRnd(sd * 3 + c.h * 17) * rep) % rep), q, r);
-      var x = hbF(p[0] + (hbRnd(c.h * 999 + sd) - .5) * w * 2), y = hbF(p[1] + (hbRnd(c.h * 777 + sd) - .5) * w * 2);
-      if (c.full) arms += '<circle cx="' + x + '" cy="' + y + '" r="9" fill="' + hbCol(c.h) + '" opacity=".28"/>';
-      arms += '<circle cx="' + x + '" cy="' + y + '" r="' + hbF((c.full ? 3.1 : 2.3) + hbRnd(sd + c.h) * .9) + '" fill="' + (c.full ? '#fff' : hbCol(c.h)) + '"' + hbCls(c) + '/>';
-    });
-    HB_AT.forEach(function (a, i) {
-      if (i < 2 || i > si + 1) return;
-      var ok = i <= si, y = 218 + rad(a) * Z * FY;
-      if (ok) lab += '<circle cx="400" cy="' + hbF(y) + '" r="4.5" fill="#ffd98a" stroke="#060812" stroke-width="1.5"/>';
-      if (i >= si) lab += '<text x="400" y="' + hbF(y + (ok ? -9 : 20)) + '" text-anchor="middle" fill="' + (ok ? '#ffe3a8' : '#dfe4ff') + '">' + (ok ? '✓ ' : '') + NM[i] + '</text>';
-    });
-    var T = '<g transform="translate(400 218) scale(' + (FX * Z).toFixed(3) + ' ' + (FY * Z).toFixed(3) + ')"><g class="hbdreh" style="animation-delay:-' + hbF(performance.now() / 1000 % 240) + 's">';
-    return h + T + neb + '</g></g>' + (N ? '<circle cx="400" cy="218" r="' + hbF((12 + 58 * (1 - Math.exp(-N / 160))) * Z) + '" fill="url(#hbK)"/>' : '') + T + arms + '</g></g>' + lab;
+    var sr = Math.max(.62, Math.min(1.15, u));
+    return {
+      spin: true,
+      back: function (g) {
+        g.fillStyle = '#060812'; g.fillRect(0, 0, B.W, B.H);
+        hbGlow(g, cx, cy, B.W * .8, Math.max(B.W * .8 * fy, B.H * .55), [[0, '#241f4a'], [1, '#060812']]);
+        hbSky(g, B.W, B.H);
+        HB_AT.forEach(function (a, i) {
+          if (i < 2) return;
+          var r = rad(a) * Z, ok = i <= si, nx = i === si + 1;
+          g.globalAlpha = ok ? .45 : nx ? .75 : .13; g.strokeStyle = ok ? '#ffd98a' : '#cfd6ff'; g.lineWidth = nx ? 1.3 : 1; g.setLineDash(ok ? [] : [3, 5]);
+          g.beginPath(); g.ellipse(cx, cy, r, r * fy, 0, 0, 7); g.stroke();
+        });
+        g.setLineDash([]); g.globalAlpha = 1;
+      },
+      front: function (g, now, ang) {
+        var co = Math.cos(ang), sn = Math.sin(ang);
+        function X(p) { return cx + (p.x * co - p.y * sn) * Z; }
+        function Y(p) { return cy + (p.x * sn + p.y * co) * Z * fy; }
+        g.globalAlpha = 1;
+        neb.forEach(function (p) { hbGlow(g, X(p), Y(p), p.r * Z, p.r * Z * fy, [[0, 'rgba(' + p.c + ',.26)'], [1, 'rgba(' + p.c + ',0)']]); });
+        if (N) { var k = (16 + 60 * (1 - Math.exp(-N / 160))) * Z; hbGlow(g, cx, cy, k, k * Math.max(fy, .8), [[0, '#fffbe8'], [.28, 'rgba(255,217,138,.8)'], [1, 'rgba(255,157,107,0)']]); }
+        stars.forEach(function (p) {
+          var x = X(p), y = Y(p), r = p.r * sr * hbPop(p.c, now);
+          if (p.c.full) hbDot(g, x, y, r * 2.1, hbCol(p.c.h), .16);
+          hbDot(g, x, y, r, hbCol(p.c.h), 1);
+          if (p.c.full) hbDot(g, x, y, r * .48, '#fff', .95);
+        });
+        g.globalAlpha = 1;
+        // Meilenstein-Punkte und Name des nächsten Rings
+        HB_AT.forEach(function (a, i) {
+          if (i < 2 || i > si + 1) return;
+          var y = cy + rad(a) * Z * fy;
+          if (i <= si) { hbDot(g, cx, y, 4.5, '#060812', 1); hbDot(g, cx, y, 3.2, '#ffd98a', 1); return; }
+          g.font = '600 12.5px ' + getComputedStyle(document.body).fontFamily; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+          g.strokeStyle = '#0b0d20'; g.lineWidth = 5; g.strokeText(NM[i], cx, y); g.fillStyle = '#e6eaff'; g.fillText(NM[i], cx, y);
+        });
+      }
+    };
   }
-  function hbBaum(D, tall) {
-    var n = D.n, G = 1 + 6.2 * (1 - Math.exp(-n / 130)), S = .34 + .66 * (1 - Math.exp(-n / 170)), tips = [], glow = '', wood = '', f = hbF, rnd = hbRnd;
+  function hbBaum(D, B) {
+    var n = D.n, G = 1 + 6.2 * (1 - Math.exp(-n / 130)), S = .34 + .66 * (1 - Math.exp(-n / 170)), tips = [], lines = [], rnd = hbRnd;
     function br(x, y, a, len, dep, id) {
       var s = Math.max(0, Math.min(1, G - dep)); if (s <= .02) return;
       var L = len * s, x2 = x + Math.cos(a) * L, y2 = y + Math.sin(a) * L, w = Math.max(.8, 17 * S * Math.pow(.6, dep) * (.5 + .5 * s)), k = (rnd(id) - .5) * L * .25;
-      var p = '<path d="M' + f(x) + ' ' + f(y) + ' Q' + f((x + x2) / 2 + k) + ' ' + f((y + y2) / 2) + ' ' + f(x2) + ' ' + f(y2) + '" fill="none" stroke-linecap="round" ';
-      if (dep < 5) glow += p + 'stroke="#7f8cff" stroke-opacity=".16" stroke-width="' + f(w * 2.6 + 4) + '"/>';
-      wood += p + 'stroke="' + ['#e9e2ff', '#d5ccff', '#b9b4ff', '#9fa8ff', '#8c9eff'][Math.min(4, dep)] + '" stroke-opacity="' + (dep < 4 ? .95 : .6) + '" stroke-width="' + f(w) + '"/>';
+      lines.push({ x: x, y: y, mx: (x + x2) / 2 + k, my: (y + y2) / 2, x2: x2, y2: y2, w: w, d: dep });
       tips.push({ x: x, y: y, x2: x2, y2: y2, dep: dep });
       if (dep < 7) { var m = dep && rnd(id + 9) < .3 ? 3 : 2; for (var i = 0; i < m; i++) br(x2, y2, a + (i - (m - 1) / 2) * (m === 2 ? .82 : .62) + (rnd(id * 3 + i) - .5) * .34, len * (.74 + rnd(id * 7 + i) * .1), dep + 1, (id * 3 + i + 1) % 9973); }
     }
-    br(400, 402, -Math.PI / 2, 88 * S, 0, 1);
-    var top = tips.reduce(function (m, p) { return Math.max(m, p.dep); }, 0), seg = tips.filter(function (p) { return p.dep >= Math.max(top - 3, 0) && (p.dep > 1 || top < 3); }), halo = '', st = '', big = '';
-    var bs = (.45 + .55 / (1 + D.fulls / 10)).toFixed(2);
-    hbThin(D.t).forEach(function (c) {
-      var i = c.sd, p = seg[Math.floor(rnd(i * 3 + 1) * seg.length)], u = .25 + rnd(i * 3 + 2) * .75, nw = hbCls(c);
-      var x = f(p.x + (p.x2 - p.x) * u + (rnd(i + 50) - .5) * 30 * S), y = f(p.y + (p.y2 - p.y) * u + (rnd(i + 90) - .5) * 30 * S);
-      halo += '<circle cx="' + x + '" cy="' + y + '" r="7" fill="' + hbCol(c.h) + '" opacity=".13"/>';
-      st += '<circle cx="' + x + '" cy="' + y + '" r="' + f(2 + rnd(i + 5) * 1.5) + '" fill="' + hbCol(c.h) + '"' + nw + '/>';
-      if (c.full && c.last) big += '<g transform="translate(' + x + ' ' + y + ') scale(' + bs + ')"><circle r="13" fill="#fff" opacity=".13"/><path d="M0 -12 Q1.6 -1.6 12 0 Q1.6 1.6 0 12 Q-1.6 1.6 -12 0 Q-1.6 -1.6 0 -12Z" fill="#fff"' + nw + '/></g>';
+    br(0, 0, -Math.PI / 2, 88 * S, 0, 1);
+    var top = tips.reduce(function (m, p) { return Math.max(m, p.dep); }, 0), seg = tips.filter(function (p) { return p.dep >= Math.max(top - 3, 0) && (p.dep > 1 || top < 3); });
+    var stars = hbThin(D.t).map(function (c) {
+      var i = c.sd, p = seg[Math.floor(rnd(i * 3 + 1) * seg.length)], w = .25 + rnd(i * 3 + 2) * .75;
+      return { c: c, x: p.x + (p.x2 - p.x) * w + (rnd(i + 50) - .5) * 30 * S, y: p.y + (p.y2 - p.y) * w + (rnd(i + 90) - .5) * 30 * S, r: 2 + rnd(i + 5) * 1.5 };
     });
-    return '<defs><linearGradient id="hbS" x2="0" y2="1"><stop stop-color="#070a18"/><stop offset=".65" stop-color="#1a1640"/><stop offset="1" stop-color="#34275c"/></linearGradient><radialGradient id="hbK"><stop stop-color="#8f7bff" stop-opacity=".5"/><stop offset="1" stop-color="#8f7bff" stop-opacity="0"/></radialGradient></defs><rect x="-900" y="-1400" width="2600" height="1402" fill="#070a18"/><rect x="-900" y="0" width="2600" height="500" fill="url(#hbS)"/>' + hbSky() +
-      '<g transform="translate(' + (tall ? '-90 -50' : '0 0') + ')"><circle cx="668" cy="132" r="30" fill="#5b4a9e"/><circle cx="658" cy="124" r="30" fill="#8a78d6" opacity=".45"/><ellipse cx="668" cy="132" rx="54" ry="11" fill="none" stroke="#c9bfff" stroke-opacity=".55" stroke-width="3" transform="rotate(-18 668 132)"/></g>' +
-      '<ellipse cx="400" cy="' + f(400 - 170 * S) + '" rx="' + f(330 * S) + '" ry="' + f(230 * S) + '" fill="url(#hbK)" opacity="' + f(.2 + .6 * S) + '"/><ellipse cx="400" cy="1060" rx="1400" ry="660" fill="#221a48"/>' + glow + wood + halo + st + big;
+    var u = Math.min(B.W / 540, (B.b - B.t) / 345), cx = B.W / 2, gy = B.b - 6, bs = .45 + .55 / (1 + D.fulls / 10), pu = Math.max(.6, Math.min(1, B.W / 800));
+    return {
+      spin: false,
+      back: function (g) {
+        var gr = g.createLinearGradient(0, 0, 0, B.H); gr.addColorStop(0, '#070a18'); gr.addColorStop(.6, '#1a1640'); gr.addColorStop(1, '#34275c');
+        g.fillStyle = gr; g.fillRect(0, 0, B.W, B.H); hbSky(g, B.W, gy);
+        g.save(); g.translate(B.W > 600 ? cx + B.W * .33 : B.W - 62, B.t + 34 * pu + 10); g.scale(pu, pu);
+        hbDot(g, 0, 0, 30, '#5b4a9e', 1); hbDot(g, -9, -8, 21, '#8a78d6', .4); g.globalAlpha = .6; g.strokeStyle = '#c9bfff'; g.lineWidth = 3; g.beginPath(); g.ellipse(0, 0, 54, 11, -.31, 0, 7); g.stroke(); g.restore();
+        g.globalAlpha = .2 + .6 * S; hbGlow(g, cx, gy - 170 * S * u, 330 * S * u, 230 * S * u, [[0, 'rgba(143,123,255,.5)'], [1, 'rgba(143,123,255,0)']]); g.globalAlpha = 1;
+        g.fillStyle = '#221a48'; g.beginPath(); g.ellipse(cx, gy + 660, Math.max(1400, B.W * 1.6), 664, 0, 0, 7); g.fill();
+        g.save(); g.translate(cx, gy); g.scale(u, u); g.lineCap = 'round';
+        function draw(l) { g.beginPath(); g.moveTo(l.x, l.y); g.quadraticCurveTo(l.mx, l.my, l.x2, l.y2); g.stroke(); }
+        lines.forEach(function (l) { if (l.d >= 5) return; g.strokeStyle = 'rgba(127,140,255,.14)'; g.lineWidth = l.w * 2.2 + 4; draw(l); });
+        lines.forEach(function (l) { g.globalAlpha = l.d < 4 ? 1 : .6; g.strokeStyle = ['#e9e2ff', '#d5ccff', '#b9b4ff', '#9fa8ff', '#8c9eff'][Math.min(4, l.d)]; g.lineWidth = l.w; draw(l); });
+        g.restore(); g.globalAlpha = 1;
+      },
+      front: function (g, now) {
+        var v = Math.max(u, .72); // Sterne am Handy nicht zu klein
+        stars.forEach(function (p) { hbDot(g, cx + p.x * u, gy + p.y * u, 6.5 * v, hbCol(p.c.h), .12); });
+        stars.forEach(function (p) { hbDot(g, cx + p.x * u, gy + p.y * u, p.r * v * hbPop(p.c, now), hbCol(p.c.h), 1); });
+        stars.forEach(function (p) {
+          if (!p.c.full || !p.c.last) return;
+          g.save(); g.globalAlpha = 1; g.translate(cx + p.x * u, gy + p.y * u); var z = bs * v * hbPop(p.c, now); g.scale(z, z); g.fillStyle = '#fff';
+          g.beginPath(); g.moveTo(0, -12); g.quadraticCurveTo(1.6, -1.6, 12, 0); g.quadraticCurveTo(1.6, 1.6, 0, 12); g.quadraticCurveTo(-1.6, 1.6, -12, 0); g.quadraticCurveTo(-1.6, -1.6, 0, -12); g.fill(); g.restore();
+        });
+        g.globalAlpha = 1;
+      }
+    };
   }
   // Das Bild füllt den Platz bis zum unteren Rand (kein Scrollen)
   function hbHeight() {
-    var sc = document.getElementById('scroller'), cs = getComputedStyle(document.getElementById('dayCard'));
+    var sc = document.getElementById('scroller'), pad = document.body.classList.contains('fort') ? 14 : 40;
     var top = elPanel.getBoundingClientRect().top + sc.scrollTop - sc.getBoundingClientRect().top;
-    return Math.max(260, Math.floor(sc.clientHeight - top - (parseFloat(cs.paddingBottom) || 0) - Math.min(40, parseFloat(getComputedStyle(sc).paddingBottom) || 0) - 4));
+    return Math.max(260, Math.floor(sc.clientHeight - top - pad));
+  }
+  // Gezeichnet wird auf ein Canvas: Der eigene Dunkelmodus mancher Handy-Browser (z. B. Samsung) färbt SVG um, ein Canvas nicht.
+  var hbRun = 0, hbLast = null;
+  function hbPaint(D) {
+    var box = elPanel.querySelector('.hbpic'), cv = box && box.querySelector('canvas'); if (!cv) return;
+    var W = box.clientWidth, H = box.clientHeight, dpr = Math.min(3, window.devicePixelRatio || 1), run = ++hbRun; if (!W) return;
+    var bar = box.querySelector('.hbbar').offsetHeight, B = { W: W, H: H, t: 62, b: H - bar - 20 };
+    var sc = (hbView === 'baum' ? hbBaum : hbGalaxie)(D, B), g = cv.getContext('2d'), bk = document.createElement('canvas'), bg = bk.getContext('2d');
+    cv.width = bk.width = Math.round(W * dpr); cv.height = bk.height = Math.round(H * dpr);
+    bg.scale(dpr, dpr); sc.back(bg);
+    var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, last = 0;
+    if (calm) hbNewAt = 0;
+    function frame() {
+      if (run !== hbRun || !cv.isConnected) return;
+      var now = Date.now(), pop = now - hbNewAt < 1000;
+      // Außer beim Pop reichen 10 Bilder pro Sekunde (schont den Akku)
+      if (pop || now - last >= 100) {
+        last = now;
+        g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(bk, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        sc.front(g, now, calm ? 0 : -(now / 240000 % 1) * 2 * Math.PI);
+      }
+      if (pop || (sc.spin && !calm)) requestAnimationFrame(frame);
+    }
+    frame();
   }
   function renderFort() {
     var D = hbData(), NM = HB_NAMES[hbView], si = hbStage(D.n), last = HB_AT.length - 1, p = si < last ? (D.n - HB_AT[si]) / (HB_AT[si + 1] - HB_AT[si]) : 1;
@@ -3717,14 +3789,13 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
     D.t.forEach(function (x) { now[x.key] = 1; if (hbKnown && !hbKnown[x.key]) { fresh[x.key] = 1; any = true; } });
     if (any) { hbNewSet = fresh; hbNewAt = Date.now(); }
     hbKnown = now;
-    var H = hbHeight(), tall = H > elPanel.clientWidth * .8;
-    var vb = hbView === 'baum' ? (tall ? '140 -40 520 540' : '0 0 800 480') : (tall ? '90 -92 620 620' : '0 -10 800 480');
-    elPanel.innerHTML = '<div class="hbpic" style="height:' + H + 'px"><svg viewBox="' + vb + '" preserveAspectRatio="xMid' + (hbView === 'baum' ? 'YMax' : 'YMid') + '" role="img" aria-label="Fortschritt: ' + NM[si] + ', ' + D.t.length + ' Häkchen">' + (hbView === 'baum' ? hbBaum : hbGalaxie)(D, tall) + '</svg>' +
+    elPanel.innerHTML = '<div class="hbpic" style="height:' + hbHeight() + 'px"><canvas role="img" aria-label="Fortschritt: ' + NM[si] + ', ' + D.t.length + ' Häkchen"></canvas>' +
       '<div class="hbttl"><b>' + NM[si] + '</b><span>' + si + ' von ' + last + ' Meilensteinen</span></div>' +
       '<div class="hbsw" role="tablist" aria-label="Bild wählen">' + [['galaxie', 'Galaxie'], ['baum', 'Sternenbaum']].map(function (v) {
         return '<button type="button" role="tab" data-act="hb-view" data-v="' + v[0] + '" aria-selected="' + (hbView === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
       '<div class="hbbar"><div class="hbleg">' + D.cats.map(function (i) { return '<span><i style="background:' + hbCol(i) + '"></i>' + HB_CATS[i][0] + ' ' + D.cnt[i] + '</span>'; }).join('') + '</div>' +
       '<span class="hbgo">' + (D.n ? go : 'Hak etwas ab, dann erscheint dein erster Stern.') + '</span><div class="hbtrk"><u style="width:' + hbF(p * 100) + '%"></u></div></div></div>';
+    hbLast = D; hbPaint(D);
   }
   function renderCustomBase(c0) {
     var id = c0 ? c0.id : tab.slice(2), c = c0;
@@ -4288,6 +4359,7 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
     var tmHere = tab === 'events' ? evUni && !!uniGo() : uniActive() && uniView === 'plan';
     if (termModal && (addingTab || !tmHere)) { termModal = null; termDelAsk = false; uniEditLesson = null; }
     document.body.classList.toggle('tmopen', !!termModal);
+    document.body.classList.toggle('fort', tab === 'all' && !addingTab);
     // Bis die Daten geladen sind: pulsierende Platzhalter statt leerer Felder
     if (!ready && !addingTab) { elPanel.innerHTML = '<div class="skel" aria-label="Lädt …"><i style="width:30%"></i><i class="h"></i><i class="h"></i><i style="width:45%"></i><i></i><i style="width:80%"></i></div>'; return; }
     if (addingTab) renderAddTab();
@@ -5995,10 +6067,10 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
   document.addEventListener('input', function (e) { if (e.target.classList && e.target.classList.contains('autogrow')) autoGrow(e.target); });
   new MutationObserver(function () { growAll(); }).observe(document.getElementById('dayCard'), { childList: true, subtree: true });
   window.addEventListener('resize', growAll);
-  window.addEventListener('resize', function () { if (ready && tab === 'all' && !addingTab) renderFort(); });
+  window.addEventListener('resize', function () { renderRange(); if (ready && tab === 'all' && !addingTab) renderFort(); });
   // Wird der Kopf der Seite höher oder niedriger (z. B. Drive-Hinweis), passt sich die Höhe des Bildes an
   if (window.ResizeObserver) (function () {
-    var ro = new ResizeObserver(function () { var p = elPanel.querySelector('.hbpic'); if (p) p.style.height = hbHeight() + 'px'; });
+    var ro = new ResizeObserver(function () { var p = elPanel.querySelector('.hbpic'); var nh = hbHeight() + 'px'; if (p && p.style.height !== nh) { p.style.height = nh; if (hbLast) hbPaint(hbLast); } });
     [elTabs, document.getElementById('toolbar'), elSyncInfo && elSyncInfo.parentNode].forEach(function (x) { if (x) ro.observe(x); });
   })();
 
