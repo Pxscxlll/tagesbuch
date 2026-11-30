@@ -753,7 +753,7 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 127</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 128</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -3653,7 +3653,7 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
   }
   // Beide liefern { back: fester Hintergrund, front(g, now): Sterne, spin: dreht sich }. B = freier Bereich { W, H, t (oben), b (unten) }
   function hbGalaxie(D, B) {
-    var N = D.n, si = hbStage(N), NM = HB_NAMES.galaxie, cx = B.W / 2, cy = (B.t + B.b - 10) / 2, hh = (B.b - B.t - 10) / 2, hw = B.W / 2 - 14;
+    var N = D.n, si = hbStage(N), cx = B.W / 2, cy = (B.t + B.b) / 2, hh = (B.b - B.t) / 2, hw = B.W / 2 - 14;
     var fy = Math.max(.55, Math.min(.95, hh / hw)), u = Math.min(hw, (hh - 12) / fy) / 240;
     function rad(n) { return 14 + 22 * Math.sqrt(n / 5); }
     var far = Math.max(rad(N), rad(HB_AT[Math.min(si + 1, HB_AT.length - 1)])), Z = Math.min(1, 240 / far) * u;
@@ -3696,13 +3696,11 @@ body:has(#gNote:not([hidden])) #scroller { padding-bottom: 110px; }
           if (p.c.full) hbDot(g, x, y, r * .48, '#fff', .95);
         });
         g.globalAlpha = 1;
-        // Meilenstein-Punkte und Name des nächsten Rings
+        // Meilenstein-Punkte (ohne Namen, die stören das Bild)
         HB_AT.forEach(function (a, i) {
-          if (i < 2 || i > si + 1) return;
+          if (i < 2 || i > si) return;
           var y = cy + rad(a) * Z * fy;
-          if (i <= si) { hbDot(g, cx, y, 4.5, '#060812', 1); hbDot(g, cx, y, 3.2, '#ffd98a', 1); return; }
-          g.font = '600 12.5px ' + getComputedStyle(document.body).fontFamily; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-          g.strokeStyle = '#0b0d20'; g.lineWidth = 5; g.strokeText(NM[i], cx, y); g.fillStyle = '#e6eaff'; g.fillText(NM[i], cx, y);
+          hbDot(g, cx, y, 4.5, '#060812', 1); hbDot(g, cx, y, 3.2, '#ffd98a', 1);
         });
       }
     };
