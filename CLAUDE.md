@@ -49,14 +49,14 @@ Live unter https://pxscxlll.github.io/tagesbuch/ (GitHub Pages, Branch `main`).
 - **`TABSET = {on:[ids], uni}`:** sichtbare feste Tabs, synchronisiert als `tabset`. Ohne gespeichertes `TABSET`: Nutzer mit alten Daten sehen alle festen Tabs, neue Nutzer nur `START_TABS` (Alle, Termine, Ideen, Notiz).
 
 ## Tabs
-- **Alle** (Standard beim Öffnen, ganz links): Termine und Stundenplan des Tages sowie offene Aufgaben, nach Herkunft gruppiert. Nur ansehen und abhaken, Notizen aufklappbar.
+- **Fortschritt** (Starttab, intern `all`, ersetzt seit Version 126 den Tab „Alle“): Galaxie oder Sternenbaum, siehe unten
 - Termine, Gewicht, Sport, Aufgaben (bei Pascal „Uni“: Stundenplan | Aufgaben mit Frist), Notiz, Ideen, eigene Tabs (Physio, To-do)
 
 ## Pascals UX-Regeln
 - Das Format muss auf Handy, iPad und PC/Laptop stimmen: keine Überschneidungen.
-- Nichts doppelt pflegen. Jeder Tab zeigt nur seine Daten, „Alle“ fasst nur zusammen.
+- Nichts doppelt pflegen. Jeder Tab zeigt nur seine Daten.
 - Tabs gibt es nur in der oberen Leiste. Sie lassen sich verschieben, aber nicht umbenennen (feste Namen). Neue Tabs kommen über „+“ aus dem Katalog (`CATALOG`), dort lassen sie sich auch entfernen.
-- Beim Öffnen startet die App immer bei Tag → heute → Alle.
+- Beim Öffnen startet die App immer bei Tag → heute → Fortschritt.
 - Keine Notiz-Vorschau, nur ein Notiz-Symbol.
 - Nie automatisch fokussieren (Tastatur). Einzige Ausnahme ist „+ Übung“.
 - So wenig Scrollen wie möglich. Es gibt nirgends sichtbare Scrollbalken (`scrollbar-width: none` auf allen Elementen). Die Seite scrollt nicht im Dokument, sondern im Element `#scroller`: `html` und `body` sind `overflow: hidden`, `#scroller` ist 24px breiter als der Bildschirm (`width: calc(100% + 24px)`, rechts 24px mehr Innenabstand), damit ein vom Handy gezeichneter Balken außerhalb des sichtbaren Bereichs liegt. `body` schneidet das Überstehende ab, sonst wird die Seite breiter als der Bildschirm und Fenster (`position: fixed`) werden am Handy rechts abgeschnitten. Der obere Abstand liegt in `.app`, damit die Sticky-Leiste bündig sitzt.
@@ -88,7 +88,7 @@ Live unter https://pxscxlll.github.io/tagesbuch/ (GitHub Pages, Branch `main`).
 - **Feier gilt überall beim Abhaken** (`CELE_ACTS`), auch im Termin-Fenster (`term-tk`, inkl. Fach-Feier und „vor der Frist geschafft“). Nur Ideen werden bewusst nicht gefeiert. Neue Abhak-Stellen immer in `CELE_ACTS` aufnehmen.
 - Termin-Fenster: „✎“ oben rechts neben „×“ öffnet direkt das Bearbeiten (zusätzlich zum Knopf unten).
 - **Aufgaben überall bearbeitbar:** Jede Aufgabe hat ein ✎ (`tkEditBtn`), auch im Termin-Fenster und in „Alle → Aufgaben“; Bearbeiten-Zeile `tkEditHtml` (Text, Tag bzw. Frist, Art Aufgabe/Nachbereiten/Vorbereiten), Speichern `tk-esave` (Tagesaufgaben wandern bei neuem Tag mit). Neue Aufgaben-Listen bekommen immer ✎.
-- **Tab „Alle“ ist abwählbar** (Katalog-Eintrag `all`, `normTabset` erzwingt ihn nicht mehr). Ersatz-/Start-Tab ist dann der erste vorhandene (`firstTab()`).
+- **Tab „Fortschritt“** (interne Kennung `all`, `renderFort`, `hbData`, `hbGalaxie`, `hbBaum`): hat den Tab „Alle“ (Termine und Aufgaben gesammelt) auf Pascals Wunsch ganz ersetzt und ist der Starttab. Nur ein großes Bild bis zum unteren Rand (`hbHeight`, kein Scrollen), Umschalter „Galaxie | Sternenbaum“ (`tagesbuch:hbview`, pro Gerät). Das Bild wächst mit allem Abgehakten: Habits, Physio, Uni, To-do, Projekte, Weitere (je eine Farbe, `HB_CATS`), Ideen nicht. Punkte: wiederkehrende Einträge zusammen 5 pro vollem Tag (egal wie viele), jede Aufgabe 1. Sieben Meilensteine (`HB_AT`, Namen je Bild in `HB_NAMES`), keine Monate. Erreichter Meilenstein = große Feier, egal in welchem Tab abgehakt wird. Nichts schrumpft durch Auslassen oder Löschen: Abgehakte Aufgaben merkt sich `PROG` (`{id: [Tag, Kategorie]}`, `tagesbuch:prog`, Drive-Teil `prog`, wird vereinigt statt „letzter Stand gewinnt“), entfernt wird ein Eintrag nur beim Zurücknehmen des Häkchens (`progTrack`). Neue Sterne seit dem letzten Ansehen erscheinen mit Pop. Das Bild steht nicht im Tab „Habits“. Der Tab ist abwählbar (Katalog); Ersatz-/Start-Tab ist dann der erste vorhandene (`firstTab()`). `TABSET.f` = Umstellung erledigt. Ältere Regeln, die „Alle“ nennen, gelten nicht mehr.
 - **Tab „Termine“: „Termine | Termine + Uni“** (`evUni`, `tagesbuch:evuni`, nur wenn es einen Uni-Tab gibt): mit Uni zeigt die Woche zusätzlich den Stundenplan (Termin-Fenster öffnet), die Tagesansicht eine Liste „Uni“.
 - **Tag/Woche gekoppelt:** Der Umschalter „Woche | Tag“ im Uni-Stundenplan ist dieselbe Einstellung wie oben (`uniPlanWeek()` = `vmode === 'week'`, Klick ruft `setVMode`).
 - **Projekte: allgemeine Liste** (`project.list: [{ id, x, done? }]`, `pjNotesHtml`): pro Projekt eine einklappbare „📋 Liste“ (standardmäßig zu, zeigt „n offen“) für Kleinigkeiten ohne Frist: anlegen, abhaken (mit Feier, `pj-ltoggle`), ✎ bearbeiten, × löschen mit Rückfrage, „Erledigte entfernen“ mit Rückfrage. Der Kasten „Nächster Schritt“ ist entfernt (zu viel Platz); der leuchtende Punkt im Zeitstrahl zeigt ihn weiter.
