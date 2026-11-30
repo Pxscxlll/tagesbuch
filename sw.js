@@ -1,4 +1,4 @@
-const CACHE = 'planner-v136';
+const CACHE = 'planner-v137';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
