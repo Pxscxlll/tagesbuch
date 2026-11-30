@@ -407,12 +407,13 @@ body.fort .grid #dayCard { display: block; }
 .hbpic .hbsw button:not(:disabled):hover { color: #fff; background: rgba(255, 255, 255, .12); }
 .hbsw button:disabled { opacity: .3; cursor: default; }
 .hbsw button[aria-selected="true"] { background: rgba(255, 255, 255, .18); color: #fff; }
-/* Zeitraum: untereinander am linken Rand unter dem Titel; Blättern rechts unter „Galaxie | Sternenbaum“ */
-.hbper .hbsw { left: 10px; right: auto; top: 58px; flex-direction: column; }
+/* Zeitraum: untereinander am linken Rand unter dem Titel, darunter in derselben Spalte das Blättern */
+.hbper { position: absolute; left: 10px; top: 58px; display: flex; flex-direction: column; gap: 2px; padding: 3px; border-radius: 9px; background: rgba(6, 8, 18, .6); }
+.hbper .hbsw { position: static; padding: 0; background: none; flex-direction: column; }
 .hbper .hbsw:not(.hbnav) button { text-align: left; }
-.hbper .hbnav { left: auto; right: 10px; flex-direction: row; align-items: center; }
-.hbnav b { min-width: 84px; text-align: center; font-size: .8rem; font-weight: 600; white-space: nowrap; }
-.hbnav button { padding: 6px 11px; }
+.hbper .hbnav { flex-direction: row; align-items: center; justify-content: space-between; border-top: 1px solid rgba(255, 255, 255, .14); border-radius: 0; }
+.hbnav b { min-width: 76px; text-align: center; font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.hbper .hbnav button { padding: 6px 9px; }
 .hbbar { position: absolute; left: 14px; right: 14px; bottom: 10px; font-size: .78rem; color: #dfe4ff; text-align: right; text-shadow: 0 1px 4px #060812; }
 .hbleg { display: flex; flex-wrap: wrap; gap: 2px 12px; text-align: left; }
 .hbleg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
@@ -422,8 +423,7 @@ body.fort .grid #dayCard { display: block; }
 @media (max-width: 600px) {
   .hbttl { left: 11px; top: 8px; } .hbttl b { font-size: .95rem; } .hbttl span { font-size: .72rem; }
   .hbsw { right: 7px; top: 7px; } .hbsw button { padding: 6px 8px; font-size: .75rem; }
-  .hbper .hbsw { left: 7px; top: 50px; }
-  .hbper .hbnav { left: auto; right: 7px; }
+  .hbper { left: 7px; top: 50px; }
   .hbnav b { min-width: 70px; font-size: .75rem; }
   .hbbar { left: 11px; right: 11px; bottom: 8px; font-size: .74rem; }
 }
@@ -765,7 +765,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 132</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 133</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -3786,7 +3786,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   }
   // Gezeichnet wird auf ein Canvas: Der eigene Dunkelmodus mancher Handy-Browser (z. B. Samsung) färbt SVG um, ein Canvas nicht.
   var hbRun = 0, hbLast = null;
-  function hbTop(box) { return box.clientHeight > box.clientWidth ? 88 : 56; }
+  function hbTop(box) { return box.clientHeight > box.clientWidth && box.clientWidth < 600 ? 136 : 56; }
   function hbPaint(D) {
     var box = elPanel.querySelector('.hbpic'), cv = box && box.querySelector('canvas'); if (!cv) return;
     var W = box.clientWidth, H = box.clientHeight, dpr = Math.min(3, window.devicePixelRatio || 1), run = ++hbRun; if (!W) return;
