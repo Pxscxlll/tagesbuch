@@ -414,6 +414,10 @@ body.fort .grid #dayCard { display: block; }
 .hbper .hbnav { flex-direction: row; align-items: center; justify-content: space-between; border-top: 1px solid rgba(255, 255, 255, .14); border-radius: 0; }
 .hbnav b { min-width: 76px; text-align: center; font-size: .8rem; font-weight: 600; white-space: nowrap; }
 .hbper .hbnav button { padding: 6px 9px; }
+.hbcard { position: absolute; padding: 9px 13px; border-radius: 11px; background: rgba(14, 18, 42, .94); border: 1px solid rgba(255, 255, 255, .2); font-size: .85rem; line-height: 1.4; pointer-events: none; opacity: 0; transition: opacity .15s; white-space: nowrap; }
+.hbcard.on { opacity: 1; z-index: 1; }
+.hbcard b { display: block; }
+.hbcard span { color: #c3c9ee; font-size: .78rem; }
 .hbbar { position: absolute; left: 14px; right: 14px; bottom: 10px; font-size: .78rem; color: #dfe4ff; text-align: right; text-shadow: 0 1px 4px #060812; }
 .hbleg { display: flex; flex-wrap: wrap; gap: 2px 12px; text-align: left; }
 .hbleg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
@@ -765,7 +769,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 133</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 134</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -3786,6 +3790,73 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   }
   // Gezeichnet wird auf ein Canvas: Der eigene Dunkelmodus mancher Handy-Browser (z. B. Samsung) färbt SVG um, ein Canvas nicht.
   var hbRun = 0, hbLast = null;
+  /* Komet: volle Tage in Folge (alle fälligen Habits und Physio-Übungen). Tage ohne Fälliges zählen nicht und unterbrechen nicht,
+     heute unterbricht erst, wenn der Tag vorbei ist. { n, rec (Rekord), f (letzter voller Tag), b (letzter verpasster Tag) } */
+  function hbStreak() {
+    var its = [], a = todayKey, r = { n: 0, rec: 0, f: '', b: '' };
+    customTabs.forEach(function (c) { if (isRoutine(c)) (c.items || []).forEach(function (it) { its.push([c.id, it]); if (it.start && it.start < a) a = it.start; }); });
+    for (var k = a, i = 0; k <= todayKey && i < 4000 && its.length; k = addDays(k, 1), i++) {
+      var due = 0, open = 0;
+      its.forEach(function (x) { if (itemDue(x[1], k)) { due++; if (!isChecked(k, x[0], x[1].id)) open++; } });
+      if (!due) continue;
+      if (!open) { r.n++; r.f = k; if (r.n > r.rec) r.rec = r.n; }
+      else if (k !== todayKey) { r.n = 0; r.b = k; }
+    }
+    return r;
+  }
+  var hbKom = null, hbKomL = 0, hbKomOn = false, hbKomAt = 0, hbDead = null, hbDeadAt = 0, hbHead = null, hbMerged = false;
+  // Stand mit dem zuletzt gesehenen vergleichen (pro Gerät, erst nach dem Abgleich): gewachsen = Aufblitzen, gerissen = Verglühen
+  function hbKomUpdate(show) {
+    var s = hbStreak(), o = null;
+    hbKom = show && s.n >= 2 ? s : null;
+    if (!hbKom) hbKomOn = false;
+    if (!show || !ready || (connected() && !hbMerged)) return;
+    try { o = JSON.parse(localStorage.getItem('tagesbuch:hbrun') || 'null'); } catch (e) {}
+    if (o && o.n >= 2 && s.b > o.f) { hbDead = { L: Math.min(1, o.n / 30) }; hbDeadAt = Date.now(); hbKomL = 0; }
+    else if (o && s.n > o.n && s.n >= 2) hbKomAt = Date.now();
+    try { localStorage.setItem('tagesbuch:hbrun', JSON.stringify({ n: s.n, f: s.f })); } catch (e) {}
+  }
+  // Bahn (p in Umläufen): Galaxie = schräge Ellipse, Baum = Schleife am Himmel
+  function hbKomPos(B, p) {
+    var a = p * 2 * Math.PI, cx = B.W / 2, hh = (B.b - B.t) / 2;
+    if (hbView === 'baum') return [cx - Math.cos(a) * B.W * .42, B.t + hh * .44 - Math.sin(a) * hh * .32];
+    var rx = B.W / 2 - 24, ry = Math.min(hh - 8, rx * .95), t = B.W > B.H ? -.13 : -.3, x = Math.cos(a) * rx * .94, y = Math.sin(a) * ry * .8;
+    return [cx + x * Math.cos(t) - y * Math.sin(t), (B.t + B.b) / 2 + x * Math.sin(t) + y * Math.cos(t)];
+  }
+  function hbKomDraw(g, B, now, calm) {
+    var ph = calm ? (hbView === 'baum' ? .3 : .78) : now / 60000 % 1, l, i, q, p;
+    hbHead = null;
+    if (hbDead) {
+      var a = (now - hbDeadAt) / 1800;
+      if (a >= 1 || calm) hbDead = null;
+      else {
+        if (!hbDead.p) { hbDead.p = []; for (i = 0; i < 150; i++) { q = Math.pow(hbRnd(i), 1.5); p = hbKomPos(B, ph - (.03 + .34 * hbDead.L) * q); var w = hbRnd(i + 40) * 6.28, v = 8 + hbRnd(i + 80) * 38; hbDead.p.push([p[0], p[1], Math.cos(w) * v, Math.sin(w) * v, .7 + hbRnd(i + 9) * 1.8, 1 - q * .6]); } }
+        g.save(); g.globalCompositeOperation = 'lighter';
+        hbDead.p.forEach(function (d) { var z = 1 - Math.pow(1 - a, 2); hbDot(g, d[0] + d[2] * z, d[1] + d[3] * z + 14 * a * a, d[4] * (1 - a * .6), a < .3 ? '#fff' : a < .6 ? '#ffc98a' : '#ff7a4a', (1 - a) * d[5]); });
+        g.restore(); g.globalAlpha = 1;
+      }
+    }
+    if (!hbKom) return;
+    var want = Math.max(.08, Math.min(1, hbKom.n / 30)); // voll ausgewachsen bei 30 Tagen
+    hbKomL = !hbKomL || calm ? want : hbKomL + (want - hbKomL) * .12; l = hbKomL;
+    var N = 60, len = .03 + .34 * l, w0 = 2.2 + 5 * l, h = hbKomPos(B, ph), fl = calm ? 0 : Math.max(0, 1 - (now - hbKomAt) / 900), pts = [];
+    for (i = 0; i <= N; i++) pts.push(hbKomPos(B, ph - len * i / N));
+    g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'butt'; g.setLineDash([]);
+    for (var k = 0; k < 2; k++) for (i = 0; i < N; i++) { // weicher Schein, dann heller Kern
+      q = i / N; g.globalAlpha = Math.pow(1 - q, 1.6) * (k ? .75 : .2); g.strokeStyle = k ? (q < .25 ? '#f4fbff' : q < .6 ? '#a9dcff' : '#8f9bff') : '#5aa8ff';
+      g.lineWidth = Math.max(.6, (k ? w0 * .7 : w0 * 2.6) * (1 - q * .85)); g.beginPath(); g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[i + 1][0], pts[i + 1][1]); g.stroke();
+    }
+    for (i = 0; i < Math.round(6 + 34 * l); i++) { q = (hbRnd(i + 3) + (calm ? 0 : now / 9000 % 1)) % 1; p = pts[Math.round(q * N)]; var s = w0 * (.5 + q * 2.4); hbDot(g, p[0] + (hbRnd(i * 5) - .5) * s, p[1] + (hbRnd(i * 9) - .5) * s, .5 + hbRnd(i) * .9, '#dff1ff', (1 - q) * .9); }
+    g.globalAlpha = 1; var r = (9 + 15 * l) * (1 + fl * 1.6); hbGlow(g, h[0], h[1], r, r, [[0, '#fff'], [.22, 'rgba(205,235,255,.95)'], [1, 'rgba(90,168,255,0)']]);
+    g.restore(); hbDot(g, h[0], h[1], 1.8 + 2.4 * l, '#fff', 1); g.globalAlpha = 1; hbHead = h;
+  }
+  function hbKomCard(box, B) { // Karte wandert mit dem Kometen mit
+    var c = box.querySelector('.hbcard'); if (!c) return;
+    var on = hbKomOn && !!hbHead; c.classList.toggle('on', on); if (!on) return;
+    var w = c.offsetWidth, h = c.offsetHeight, y = hbHead[1] - h - 22; if (y < 52) y = hbHead[1] + 22;
+    c.style.left = Math.max(8, Math.min(B.W - w - 8, hbHead[0] - w / 2)) + 'px'; c.style.top = y + 'px';
+  }
+  function hbKomHit(e, cv, tol) { var r = cv.getBoundingClientRect(); return !!hbHead && Math.hypot(hbHead[0] - e.clientX + r.left, hbHead[1] - e.clientY + r.top) < tol; }
   function hbTop(box) { return box.clientHeight > box.clientWidth && box.clientWidth < 600 ? 136 : 56; }
   function hbPaint(D) {
     var box = elPanel.querySelector('.hbpic'), cv = box && box.querySelector('canvas'); if (!cv) return;
@@ -3796,17 +3867,18 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     bg.scale(dpr, dpr); sc.back(bg);
     var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, last = 0;
     if (calm) hbNewAt = 0;
-    var step = window.matchMedia && matchMedia('(hover: hover)').matches ? 32 : 100;
+    var step = window.matchMedia && matchMedia('(hover: hover)').matches ? 32 : hbKom ? 50 : 100;
     function frame() {
       if (run !== hbRun || !cv.isConnected) return;
-      var now = Date.now(), pop = now - hbNewAt < 1000;
-      // Außer beim Pop: am PC 30, am Handy 10 Bilder pro Sekunde (schont den Akku)
+      var now = Date.now(), pop = now - hbNewAt < 1000 || !!hbDead;
+      // Außer beim Pop: am PC 30, am Handy 10 (mit Komet 20) Bilder pro Sekunde (schont den Akku)
       if (pop || now - last >= step) {
         last = now;
         g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(bk, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
         sc.front(g, now, calm ? 0 : -(now / 240000 % 1) * 2 * Math.PI);
+        hbKomDraw(g, B, now, calm); hbKomCard(box, B);
       }
-      if (pop || (sc.spin && !calm)) requestAnimationFrame(frame);
+      if (pop || ((sc.spin || hbKom) && !calm)) requestAnimationFrame(frame);
     }
     frame();
   }
@@ -3820,7 +3892,9 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     D.t.forEach(function (x) { now[x.key] = 1; if (hbKnown && !hbKnown[x.key]) { fresh[x.key] = 1; any = true; } });
     if (any) { hbNewSet = fresh; hbNewAt = Date.now(); }
     hbKnown = now;
-    elPanel.innerHTML = '<div class="hbpic" style="height:' + hbHeight() + 'px"><canvas role="img" aria-label="Fortschritt: ' + NM[si] + ', ' + D.t.length + ' Häkchen"></canvas>' +
+    hbKomUpdate(!past);
+    elPanel.innerHTML = '<div class="hbpic" style="height:' + hbHeight() + 'px"><canvas role="img" aria-label="Fortschritt: ' + NM[si] + ', ' + D.t.length + ' Häkchen' + (hbKom ? ', Serie ' + plTage(hbKom.n) + ', Rekord ' + plTage(hbKom.rec) : '') + '"></canvas>' +
+      (hbKom ? '<div class="hbcard" role="status"><b>☄️ ' + plTage(hbKom.n) + ' in Folge alles geschafft</b><span>' + (hbKom.n >= hbKom.rec ? 'Das ist dein Rekord!' : 'Rekord: ' + plTage(hbKom.rec)) + '</span></div>' : '') +
       '<div class="hbttl"><b>' + NM[si] + '</b><span>' + si + ' von ' + last + ' Meilensteinen</span></div>' +
       '<div class="hbsw" role="tablist" aria-label="Bild wählen">' + [['galaxie', 'Galaxie'], ['baum', 'Sternenbaum']].map(function (v) {
         return '<button type="button" role="tab" data-act="hb-view" data-v="' + v[0] + '" aria-selected="' + (hbView === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
@@ -4859,6 +4933,16 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     }
   });
 
+  // Komet antippen: Karte mit Serie und Rekord
+  elPanel.addEventListener('click', function (e) {
+    var cv = e.target.closest('.hbpic canvas'); if (!cv) return;
+    var on = hbKomHit(e, cv, 34) && !hbKomOn; if (on === hbKomOn) return;
+    hbKomOn = on; if (hbLast) hbPaint(hbLast);
+  });
+  elPanel.addEventListener('pointermove', function (e) {
+    if (e.pointerType !== 'mouse') return;
+    var cv = e.target.closest('.hbpic canvas'); if (cv) cv.style.cursor = hbKomHit(e, cv, 26) ? 'pointer' : '';
+  });
   elPanel.addEventListener('click', function (e) {
     var b = e.target.closest('[data-act]');
     if (!b || b.tagName === 'INPUT' || !ready) return;
@@ -6003,6 +6087,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     var rpg = normProg((remote.prog || {}).v);
     Object.keys(rpg).forEach(function (id) { if (!PROG[id]) { PROG[id] = rpg[id]; changed = true; } });
     progTrack();
+    if (!hbMerged) { hbMerged = true; setTimeout(function () { if (elPanel.querySelector('.hbpic')) renderPanel(); }, 0); }
     var pk = Object.keys(PROG);
     if (pk.length !== Object.keys(rpg).length || pk.some(function (id) { return !rpg[id]; })) dirty = true;
     return { changed: changed, dirty: dirty };
