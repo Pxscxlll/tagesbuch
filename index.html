@@ -393,8 +393,25 @@ button.pj-pers { padding: 6px 12px; }
 .tmsub button[aria-selected="true"] { background: var(--surface); color: var(--accent); box-shadow: 0 0 0 1px var(--line); }
 .tmhead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 /* Fortschritt: Bild (immer dunkel, in beiden Designs) */
-.hbpic { position: relative; border-radius: 14px; overflow: hidden; background: #060812; color: #fff; flex: none; will-change: transform; }
-.hbpic canvas { display: block; width: 100%; height: 100%; }
+.hbpic { position: relative; border-radius: 14px; overflow: hidden; color: #fff; flex: none; will-change: transform; }
+.hbpic canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* Fenster: klein mit Name und Balken, groß ohne (dort liegt .hbov darüber) */
+.hbw { position: absolute; overflow: hidden; border-radius: 12px; background: #060812; cursor: pointer; transition: left .38s cubic-bezier(.3, .8, .3, 1), top .38s cubic-bezier(.3, .8, .3, 1), width .38s cubic-bezier(.3, .8, .3, 1), height .38s cubic-bezier(.3, .8, .3, 1); }
+.hbw.big { border-radius: 14px; z-index: 1; cursor: default; }
+.hbw::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13); pointer-events: none; }
+.hbw.big::after { display: none; }
+.hbw:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.hbw > b { position: absolute; left: 9px; right: 6px; top: 4px; font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; text-shadow: 0 1px 4px #060812; }
+.hbw > .hbtrk { position: absolute; left: 8px; right: 8px; bottom: 6px; height: 4px; }
+.hbw.big > b, .hbw.big > .hbtrk { display: none; }
+.hbtrk u { display: block; height: 100%; border-radius: 3px; }
+.hbov { position: absolute; left: 0; top: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.hbov button { pointer-events: auto; }
+.hbov.mv { animation: hbin .5s; }
+@keyframes hbin { 0%, 75% { opacity: 0; } }
+.hbmin { position: absolute; right: 10px; top: 54px; width: 38px; height: 36px; border: 0; border-radius: 9px; background: rgba(6, 8, 18, .6); color: #fff; font: inherit; font-size: 1.05rem; cursor: pointer; }
+@media (hover: hover) { .hbw:not(.big):hover::after { box-shadow: inset 0 0 0 2px var(--hc); } .hbpic .hbmin:hover { background: #2b3050; color: #fff; } }
+@media (prefers-reduced-motion: reduce) { .hbw { transition: none; } .hbov.mv { animation: none; } }
 /* ohne Kartenrahmen, das Bild reicht bis an den Rand */
 body.fort #dayCard { padding: 0; border: 0; background: none; }
 body.fort #scroller { padding-bottom: 12px; }
@@ -428,6 +445,7 @@ body.fort .grid #dayCard { display: block; }
   .hbttl { left: 11px; top: 8px; } .hbttl b { font-size: .95rem; } .hbttl span { font-size: .72rem; }
   .hbsw { right: 7px; top: 7px; } .hbsw button { padding: 6px 8px; font-size: .75rem; }
   .hbper { left: 7px; top: 50px; }
+  .hbmin { right: 7px; top: 50px; }
   .hbnav b { min-width: 70px; font-size: .75rem; }
   .hbbar { left: 11px; right: 11px; bottom: 8px; font-size: .74rem; }
 }
@@ -769,7 +787,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 134</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 135</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -3587,8 +3605,9 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   /* ---------- Tab „Fortschritt“ (interne Kennung 'all', früher „Alle“): Galaxie | Sternenbaum ----------
      Alles Abgehakte lässt das Bild wachsen (Habits, Physio, Uni, To-do, Projekte; Ideen nicht).
      Wiederkehrende Einträge zählen zusammen 5 Punkte pro vollem Tag, egal wie viele es sind. Jede Aufgabe zählt 1 Punkt. */
-  var HB_CATS = [['Habits', '#2DD4BF'], ['Physio', '#F2A54A'], ['Uni', '#8C9EFF'], ['To-do', '#7EE787'], ['Projekte', '#FF8FB8'], ['Weitere', '#F5D94E']];
+  var HB_CATS = [['Habits', '#2DD4BF'], ['Physio', '#F2A54A'], ['Uni', '#8C9EFF'], ['To-do', '#7EE787'], ['Projekte', '#FF8FB8'], ['Weitere', '#F5D94E'], ['Sport', '#FF7A6B']];
   var HB_AT = [0, 1, 15, 50, 120, 250, 450, 700];
+  var HB_AT2 = [0, 1, 10, 30, 70, 140, 250, 400]; // Stufen der einzelnen Bereiche
   var HB_NAMES = {
     galaxie: ['Leerer Raum', 'Erster Funke', 'Sternennebel', 'Junger Stern', 'Sternhaufen', 'Spiralgalaxie', 'Große Galaxie', 'Riesengalaxie'],
     baum: ['Leerer Planet', 'Erster Keim', 'Setzling', 'Junger Baum', 'Kräftiger Baum', 'Sternenbaum', 'Großer Sternenbaum', 'Weltenbaum']
@@ -3623,24 +3642,28 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   }
   function hbHash(s) { for (var h = 7, i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 99991; return h; }
   // Alles Abgehakte der Reihe nach: { t: [{ h (Kategorie), k, key, sd (Zufallszahl), n (Punkte bis hier), full, last }], n, fulls, cats, cnt }
-  function hbData(R) {
-    if (ready && progTrack()) { saveProg(); scheduleSync(); }
-    var byDay = {}, t = [], n = 0, fulls = 0, cnt = [0, 0, 0, 0, 0, 0], catOf = {};
+  function hbData(R, only) {
+    if (only == null && ready && progTrack()) { saveProg(); scheduleSync(); }
+    var byDay = {}, t = [], n = 0, fulls = 0, cnt = [0, 0, 0, 0, 0, 0, 0], catOf = {};
     deletedTabs.concat(customTabs).forEach(function (c) { catOf[c.id] = isHabit(c) ? 0 : isPhysio(c) ? 1 : isUni(c) ? 2 : isTodoTab(c) ? 3 : 5; });
     Object.keys(PROG).forEach(function (id) { (byDay[PROG[id][0]] = byDay[PROG[id][0]] || []).push({ key: id, h: PROG[id][1], id: id }); });
-    Object.keys(days).forEach(function (k) { if (k <= todayKey && days[k].checks && Object.keys(days[k].checks).length) byDay[k] = byDay[k] || []; });
+    Object.keys(days).forEach(function (k) {
+      if (k > todayKey) return;
+      if (days[k].checks && Object.keys(days[k].checks).length) byDay[k] = byDay[k] || [];
+      (days[k].sports || []).forEach(function (s, i) { (byDay[k] = byDay[k] || []).push({ key: 'sp/' + (s.id || i) + '@' + k, h: 6, id: String(s.id || 'sport' + i), v: 2 }); });
+    });
     Object.keys(byDay).sort().forEach(function (k) {
       if (R && (k < R.a || k > R.b)) return;
       var ck = k <= todayKey && days[k] && days[k].checks || {}, due = 0, open = 0, rt = [];
-      Object.keys(ck).sort().forEach(function (tid) { Object.keys(ck[tid]).sort().forEach(function (id) { if (ck[tid][id]) rt.push({ key: tid + '/' + id + '@' + k, h: catOf[tid] == null ? 5 : catOf[tid], id: id }); }); });
-      if (rt.length) customTabs.forEach(function (c) { (c.items || []).forEach(function (it) { if (itemDue(it, k)) { due++; if (!isChecked(k, c.id, it.id)) open++; } }); });
+      Object.keys(ck).sort().forEach(function (tid) { if (only != null && (catOf[tid] == null ? 5 : catOf[tid]) !== only) return; Object.keys(ck[tid]).sort().forEach(function (id) { if (ck[tid][id]) rt.push({ key: tid + '/' + id + '@' + k, h: catOf[tid] == null ? 5 : catOf[tid], id: id }); }); });
+      if (rt.length) customTabs.forEach(function (c) { if (only != null && catOf[c.id] !== only) return; (c.items || []).forEach(function (it) { if (itemDue(it, k)) { due++; if (!isChecked(k, c.id, it.id)) open++; } }); });
       var full = due > 0 && !open, v = rt.length ? 5 / Math.max(due, rt.length) : 0, n0 = n, dn = daysBetween('2020-01-01', k);
       if (full) fulls++;
       function add(x, fl, last) { cnt[x.h]++; t.push({ h: x.h, k: k, key: x.key, sd: hbHash(x.id + '@' + dn * 37), n: n, full: fl, last: last }); }
       rt.forEach(function (x, i) { n = n0 + v * (i + 1); add(x, full, i === rt.length - 1); });
-      byDay[k].forEach(function (x) { n += 1; add(x, false, false); });
+      byDay[k].forEach(function (x) { if (only != null && x.h !== only) return; n += x.v || 1; add(x, false, false); });
     });
-    return { t: t, n: Math.round(n * 1000) / 1000, fulls: fulls, cnt: cnt, cats: [0, 1, 2, 3, 4, 5].filter(function (i) { return cnt[i]; }) };
+    return { t: t, n: Math.round(n * 1000) / 1000, fulls: fulls, cnt: cnt, cats: [0, 1, 6, 2, 3, 4, 5].filter(function (i) { return cnt[i]; }) };
   }
   /* Zeiträume: Alltime | Jahr | Semester. Semesterbeginne der HSBI (praxisintegriert, Minden/Gütersloh, Stand Juni 2026);
      alles vor dem 03.08.2026 steht nicht in der Übersicht und ist nach demselben Muster geschätzt. */
@@ -3661,16 +3684,16 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   function hbFirst() { // frühester Tag mit etwas Abgehaktem
     var f = todayKey;
     Object.keys(PROG).forEach(function (id) { if (PROG[id][0] < f) f = PROG[id][0]; });
-    Object.keys(days).forEach(function (k) { if (k < f && days[k].checks && Object.keys(days[k].checks).length) f = k; });
+    Object.keys(days).forEach(function (k) { if (k < f && (days[k].checks && Object.keys(days[k].checks).length || (days[k].sports || []).length)) f = k; });
     return f;
   }
-  function hbStage(n) { var s = 0; HB_AT.forEach(function (a, i) { if (n >= a) s = i; }); return s; }
+  function hbStage(n, at) { var s = 0; (at || HB_AT).forEach(function (a, i) { if (n >= a) s = i; }); return s; }
   function hbRnd(n) { var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
   function hbF(n) { return n.toFixed(1); }
   function hbCol(h) { return HB_CATS[h][1]; }
   // Bei sehr vielen Häkchen ältere ausdünnen, damit das Bild flüssig bleibt
-  function hbThin(t) {
-    var MAX = 1500, keep = 300, old = t.length - keep;
+  function hbThin(t, max) {
+    var MAX = max || 1500, keep = MAX / 5, old = t.length - keep;
     if (t.length <= MAX) return t;
     var step = old / (MAX - keep), out = [];
     for (var i = 0; i < MAX - keep; i++) out.push(t[Math.floor(i * step)]);
@@ -3692,16 +3715,16 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   }
   // Beide liefern { back: fester Hintergrund, front(g, now): Sterne, spin: dreht sich }. B = freier Bereich { W, H, t (oben), b (unten) }
   function hbGalaxie(D, B) {
-    var N = D.n, si = hbStage(N), cx = B.W / 2, cy = (B.t + B.b) / 2, hh = (B.b - B.t) / 2, hw = B.W / 2 - 14;
+    var AT = D.at || HB_AT, N = D.n, si = hbStage(N, AT), cx = B.W / 2, cy = (B.t + B.b) / 2, hh = (B.b - B.t) / 2, hw = B.W / 2 - 14;
     var fy = Math.max(.55, Math.min(.95, hh / hw)), u = Math.min(hw, (hh - 12) / fy) / 240;
     function rad(n) { return 14 + 22 * Math.sqrt(n / 5); }
-    var far = Math.max(rad(N), rad(HB_AT[Math.min(si + 1, HB_AT.length - 1)])), Z = Math.min(1, 240 / far) * u;
+    var far = Math.max(rad(N), rad(AT[Math.min(si + 1, AT.length - 1)])), Z = Math.min(1, 240 / far) * u;
     // Vier Arme, alle Kategorien gemischt: so bleibt die Galaxie rund, auch wenn eine Kategorie überwiegt
-    var stars = hbThin(D.t).map(function (c) {
+    var stars = hbThin(D.t, D.max).map(function (c) {
       var q = Math.sqrt(c.n / 5), r = 14 + 22 * q, w = 9 + r * .09, an = Math.floor(hbRnd(c.sd * 3 + c.h * 17) * 4) * Math.PI / 2 + .42 * q;
       return { c: c, x: Math.cos(an) * r + (hbRnd(c.h * 999 + c.sd) - .5) * w * 2, y: Math.sin(an) * r + (hbRnd(c.h * 777 + c.sd) - .5) * w * 2, r: (c.full ? 2.6 : 2.1) + hbRnd(c.sd + c.h) * .9 };
     });
-    var neb = [], NC = ['124,92,255', '64,132,255', '226,92,190', '45,180,200'];
+    var neb = [], NC = D.nc || ['124,92,255', '64,132,255', '226,92,190', '45,180,200'];
     if (N >= 15) for (var s = 0; s < 4; s++) for (var j = 1; j <= 4; j++) {
       var q0 = Math.sqrt(N / 5) * j / 4, r0 = 14 + 22 * q0, a0 = s * Math.PI / 2 + .42 * q0;
       neb.push({ x: Math.cos(a0) * r0, y: Math.sin(a0) * r0, r: 18 + r0 * .34, c: NC[s] });
@@ -3713,7 +3736,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
         g.fillStyle = '#060812'; g.fillRect(0, 0, B.W, B.H);
         hbGlow(g, cx, cy, B.W * .8, Math.max(B.W * .8 * fy, B.H * .55), [[0, '#241f4a'], [1, '#060812']]);
         hbSky(g, B.W, B.H);
-        HB_AT.forEach(function (a, i) {
+        AT.forEach(function (a, i) {
           if (i < 2) return;
           var r = rad(a) * Z, ok = i <= si, nx = i === si + 1;
           g.globalAlpha = ok ? .45 : nx ? .75 : .13; g.strokeStyle = ok ? '#ffd98a' : '#cfd6ff'; g.lineWidth = nx ? 1.3 : 1; g.setLineDash(ok ? [] : [3, 5]);
@@ -3749,7 +3772,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     }
     br(0, 0, -Math.PI / 2, 88 * S, 0, 1);
     var top = tips.reduce(function (m, p) { return Math.max(m, p.dep); }, 0), seg = tips.filter(function (p) { return p.dep >= Math.max(top - 3, 0) && (p.dep > 1 || top < 3); });
-    var stars = hbThin(D.t).map(function (c) {
+    var stars = hbThin(D.t, D.max).map(function (c) {
       var i = c.sd, p = seg[Math.floor(rnd(i * 3 + 1) * seg.length)], w = .25 + rnd(i * 3 + 2) * .75;
       return { c: c, x: p.x + (p.x2 - p.x) * w + (rnd(i + 50) - .5) * 30 * S, y: p.y + (p.y2 - p.y) * w + (rnd(i + 90) - .5) * 30 * S, r: 2 + rnd(i + 5) * 1.5 };
     });
@@ -3792,9 +3815,9 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   var hbRun = 0, hbLast = null;
   /* Komet: volle Tage in Folge (alle fälligen Habits und Physio-Übungen). Tage ohne Fälliges zählen nicht und unterbrechen nicht,
      heute unterbricht erst, wenn der Tag vorbei ist. { n, rec (Rekord), f (letzter voller Tag), b (letzter verpasster Tag) } */
-  function hbStreak() {
+  function hbStreak(pick) {
     var its = [], a = todayKey, r = { n: 0, rec: 0, f: '', b: '' };
-    customTabs.forEach(function (c) { if (isRoutine(c)) (c.items || []).forEach(function (it) { its.push([c.id, it]); if (it.start && it.start < a) a = it.start; }); });
+    customTabs.forEach(function (c) { if ((pick || isRoutine)(c)) (c.items || []).forEach(function (it) { its.push([c.id, it]); if (it.start && it.start < a) a = it.start; }); });
     for (var k = a, i = 0; k <= todayKey && i < 4000 && its.length; k = addDays(k, 1), i++) {
       var due = 0, open = 0;
       its.forEach(function (x) { if (itemDue(x[1], k)) { due++; if (!isChecked(k, x[0], x[1].id)) open++; } });
@@ -3823,8 +3846,8 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     var rx = B.W / 2 - 24, ry = Math.min(hh - 8, rx * .95), t = B.W > B.H ? -.13 : -.3, x = Math.cos(a) * rx * .94, y = Math.sin(a) * ry * .8;
     return [cx + x * Math.cos(t) - y * Math.sin(t), (B.t + B.b) / 2 + x * Math.sin(t) + y * Math.cos(t)];
   }
-  function hbKomDraw(g, B, now, calm) {
-    var ph = calm ? (hbView === 'baum' ? .3 : .78) : now / 60000 % 1, l, i, q, p;
+  function hbKomDraw(g, B, now, calm, at) {
+    var ph = calm ? (hbView === 'baum' ? .3 : .78) : now / 60000 % 1, l, i, q, p; now = Date.now();
     hbHead = null;
     if (hbDead) {
       var a = (now - hbDeadAt) / 1800;
@@ -3839,7 +3862,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     if (!hbKom) return;
     var want = Math.max(.08, Math.min(1, hbKom.n / 30)); // voll ausgewachsen bei 30 Tagen
     hbKomL = !hbKomL || calm ? want : hbKomL + (want - hbKomL) * .12; l = hbKomL;
-    var N = 60, len = .03 + .34 * l, w0 = 2.2 + 5 * l, h = hbKomPos(B, ph), fl = calm ? 0 : Math.max(0, 1 - (now - hbKomAt) / 900), pts = [];
+    var N = 60, len = .03 + .34 * l, w0 = 2.2 + 5 * l, h = hbKomPos(B, ph), fl = calm ? 0 : Math.max(0, 1 - (now - at) / 900), pts = [];
     for (i = 0; i <= N; i++) pts.push(hbKomPos(B, ph - len * i / N));
     g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'butt'; g.setLineDash([]);
     for (var k = 0; k < 2; k++) for (i = 0; i < N; i++) { // weicher Schein, dann heller Kern
@@ -3857,53 +3880,136 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     c.style.left = Math.max(8, Math.min(B.W - w - 8, hbHead[0] - w / 2)) + 'px'; c.style.top = y + 'px';
   }
   function hbKomHit(e, cv, tol) { var r = cv.getBoundingClientRect(); return !!hbHead && Math.hypot(hbHead[0] - e.clientX + r.left, hbHead[1] - e.clientY + r.top) < tol; }
-  function hbTop(box) { return box.clientHeight > box.clientWidth && box.clientWidth < 600 ? 136 : 56; }
-  function hbPaint(D) {
-    var box = elPanel.querySelector('.hbpic'), cv = box && box.querySelector('canvas'); if (!cv) return;
-    var W = box.clientWidth, H = box.clientHeight, dpr = Math.min(3, window.devicePixelRatio || 1), run = ++hbRun; if (!W) return;
-    var bar = box.querySelector('.hbbar').offsetHeight, B = { W: W, H: H, t: hbTop(box), b: H - bar - 20 };
-    var sc = (hbView === 'baum' ? hbBaum : hbGalaxie)(D, B), g = cv.getContext('2d'), bk = document.createElement('canvas'), bg = bk.getContext('2d');
-    cv.width = bk.width = Math.round(W * dpr); cv.height = bk.height = Math.round(H * dpr);
-    bg.scale(dpr, dpr); sc.back(bg);
-    var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, last = 0;
-    if (calm) hbNewAt = 0;
-    var step = window.matchMedia && matchMedia('(hover: hover)').matches ? 32 : hbKom ? 50 : 100;
-    function frame() {
-      if (run !== hbRun || !cv.isConnected) return;
-      var now = Date.now(), pop = now - hbNewAt < 1000 || !!hbDead;
-      // Außer beim Pop: am PC 30, am Handy 10 (mit Komet 20) Bilder pro Sekunde (schont den Akku)
-      if (pop || now - last >= step) {
-        last = now;
-        g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(bk, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-        sc.front(g, now, calm ? 0 : -(now / 240000 % 1) * 2 * Math.PI);
-        hbKomDraw(g, B, now, calm); hbKomCard(box, B);
+  /* Fenster: „Alles“ und je eins für Habits, Physio, Uni und Sport (nur wenn es den Bereich gibt).
+     hbSlots[0] ist das große, hbGrid = Übersicht mit allen gleich groß. Beim Start immer „Alles“ groß. */
+  var hbSlots = ['all'], hbGrid = false, hbW = 0, hbPast = false, hbMore = false;
+  var HB_WIN = [['habits', 'Habits', 0], ['physio', 'Physio', 1], ['uni', 'Uni', 2], ['sport', 'Sport', 6]];
+  function hbWins(R) {
+    var list = [{ id: 'all', name: 'Alles', col: '#2DD4BF', D: hbData(R), at: HB_AT, kom: hbKom, kd: 30, ktx: hbKom ? plTage(hbKom.n) + ' in Folge alles geschafft' : '' }];
+    HB_WIN.forEach(function (x) {
+      var D = hbData(R, x[2]), has = x[0] === 'sport' ? tabExists('sport') : x[0] === 'uni' ? uniTasksMode() && tabExists('tasks') || customTabs.some(isUni) : customTabs.some(x[0] === 'habits' ? isHabit : isPhysio);
+      if (!has && !D.t.length) return;
+      var c = hbCol(x[2]), rgb = [1, 3, 5].map(function (i) { return parseInt(c.substr(i, 2), 16); }).join(','), w = { id: x[0], name: x[1], h: x[2], col: c, D: D, at: HB_AT2, kd: 30, kom: null };
+      D.at = HB_AT2; D.nc = [rgb, '124,92,255', rgb, '64,132,255'];
+      if (!hbPast && x[2] !== 2) {
+        var s = x[0] === 'sport' ? hbSportStreak() : hbStreak(x[0] === 'habits' ? isHabit : isPhysio);
+        if (s.n >= 2) { w.kom = s; if (x[0] === 'sport') w.kd = 12; w.ktx = x[0] === 'sport' ? s.n + ' Wochen in Folge 2× Kraft oder Bouldern' : plTage(s.n) + ' in Folge alle ' + (x[2] ? 'Übungen' : 'Habits'); }
       }
-      if (pop || ((sc.spin || hbKom) && !calm)) requestAnimationFrame(frame);
+      list.push(w);
+    });
+    var ids = list.map(function (w) { return w.id; });
+    hbSlots = hbSlots.filter(function (id) { return ids.indexOf(id) >= 0; });
+    ids.forEach(function (id) { if (hbSlots.indexOf(id) < 0) hbSlots.push(id); });
+    if (list.length < 2) hbGrid = false;
+    return list;
+  }
+  function hbSportStreak() { // Wochen in Folge mit Ziel (laufende Woche unterbricht nicht), mit Rekord
+    var ks = Object.keys(days).filter(function (k) { return k <= todayKey && days[k] && days[k].sports && days[k].sports.some(function (s) { return SPORT_RE.test(s.type || ''); }); }).sort(), r = { n: 0, rec: 0 }, cur = weekStart(todayKey);
+    if (ks.length) for (var ws = weekStart(ks[0]), i = 0; ws <= cur && i < 1000; ws = addDays(ws, 7), i++) {
+      if (goalCount(ws) >= SPORT_GOAL) { r.n++; if (r.n > r.rec) r.rec = r.n; } else if (ws !== cur) r.n = 0;
+    }
+    return r;
+  }
+  function hbInfo(w) {
+    var si = hbStage(w.D.n, w.at), last = w.at.length - 1;
+    return { si: si, last: last, p: si < last ? (w.D.n - w.at[si]) / (w.at[si + 1] - w.at[si]) : 1, left: si < last ? Math.ceil(w.at[si + 1] - w.D.n) : 0, nm: HB_NAMES[hbView] };
+  }
+  // Titel, Umschalter, Zeitraum und Balken liegen über dem großen Fenster
+  function hbOver(w, many) {
+    var R = hbRange(hbOff), I = hbInfo(w), D = w.D, NM = I.nm, go = I.left ? 'noch ' + I.left + (I.left === 1 ? ' Punkt' : ' Punkte') + ' bis „' + NM[I.si + 1] + '“' : 'alle Meilensteine erreicht';
+    return (w.kom ? '<div class="hbcard" role="status"><b>☄️ ' + w.ktx + '</b><span>' + (w.kom.n >= w.kom.rec ? 'Das ist dein Rekord!' : 'Rekord: ' + (w.id === 'sport' ? w.kom.rec + ' Wochen' : plTage(w.kom.rec))) + '</span></div>' : '') +
+      '<div class="hbttl"><b>' + NM[I.si] + '</b><span>' + (w.h == null ? '' : w.name + ' · ') + I.si + ' von ' + I.last + (w.h == null ? ' Meilensteinen' : '') + '</span></div>' +
+      '<div class="hbsw" role="tablist" aria-label="Bild wählen">' + [['galaxie', 'Galaxie'], ['baum', 'Sternenbaum']].map(function (v) {
+        return '<button type="button" role="tab" data-act="hb-view" data-v="' + v[0] + '" aria-selected="' + (hbView === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
+      (many ? '<button type="button" class="hbmin" data-act="hb-grid" aria-label="Verkleinern: alle Fenster zeigen" title="Alle Fenster zeigen">⊞</button>' : '') +
+      '<div class="hbper"><div class="hbsw" role="tablist" aria-label="Zeitraum">' + [['all', 'Alltime'], ['year', 'Jahr'], ['sem', 'Semester']].map(function (v) {
+        return '<button type="button" role="tab" data-act="hb-per" data-v="' + v[0] + '" aria-selected="' + (hbPer === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
+      (R ? '<div class="hbsw hbnav"><button type="button" data-act="hb-nav" data-v="1" aria-label="Früher"' + (hbMore ? '' : ' disabled') + '>‹</button><b>' + R.t + '</b><button type="button" data-act="hb-nav" data-v="-1" aria-label="Später"' + (hbPast ? '' : ' disabled') + '>›</button></div>' : '') + '</div>' +
+      '<div class="hbbar"><div class="hbleg">' + D.cats.map(function (i) { return '<span><i style="background:' + hbCol(i) + '"></i>' + (w.h == null ? HB_CATS[i][0] : i === 6 ? 'Einheiten' : 'Häkchen') + ' ' + D.cnt[i] + '</span>'; }).join('') + '</div>' +
+      '<span class="hbgo">' + (hbPast ? (D.n ? Math.floor(D.n) + ' Punkte gesammelt' : 'In diesem Zeitraum ist hier nichts abgehakt.') : D.n ? go : w.id === 'sport' ? 'Trag Sport ein, dann erscheint dein erster Stern.' : 'Hak etwas ab, dann erscheint dein erster Stern.') + '</span><div class="hbtrk"><u style="width:' + hbF(I.p * 100) + '%;background:' + w.col + '"></u></div></div>';
+  }
+  function hbTop(W, H) { return H > W * .9 && W < 600 || W < 400 ? 136 : 56; }
+  function hbRects(W, H) { // [links, oben, Breite, Höhe] je Fenster, hbSlots[0] zuerst
+    var G = 8, pc = W > 600, o = {}, n = hbSlots.length - 1, i;
+    if (!n) o[hbSlots[0]] = [0, 0, W, H];
+    else if (!hbGrid) {
+      if (pc) { var sw = Math.min(190, W * .22), sh = Math.min(sw * 1.1, (H - (n - 1) * G) / n); o[hbSlots[0]] = [0, 0, W - sw - G, H]; for (i = 0; i < n; i++) o[hbSlots[i + 1]] = [W - sw, i * ((H - sh) / Math.max(1, n - 1)), sw, sh]; if (n === 1) o[hbSlots[1]] = [W - sw, 0, sw, sh]; }
+      else { var q = (W - (n - 1) * G) / n, hh = Math.min(82, Math.max(56, H * .18)); o[hbSlots[0]] = [0, 0, W, H - hh - G]; for (i = 0; i < n; i++) o[hbSlots[i + 1]] = [i * (q + G), H - hh, q, hh]; }
+    } else { // Übersicht: „Alles“ vorn, die anderen in zwei Spalten
+      var rest = hbLast.map(function (w) { return w.id; }).slice(1), rows = Math.ceil(n / 2), a = pc ? (W - G) / 2 : W, x0 = pc ? a + G : 0, rw = pc ? a : W, rh = pc ? (H - (rows - 1) * G) / rows : (H - rows * G) / (rows + 1);
+      o.all = [0, 0, a, pc ? H : rh];
+      rest.forEach(function (id, j) { var row = Math.floor(j / 2), solo = j === n - 1 && n % 2; o[id] = [x0 + (solo ? 0 : j % 2 * ((rw - G) / 2 + G)), (pc ? 0 : rh + G) + row * (rh + G), solo ? rw : (rw - G) / 2, rh]; });
+    }
+    return o;
+  }
+  function hbGo(id) { // Fenster groß machen (id) oder Übersicht zeigen (leer)
+    hbKomOn = false;
+    if (!id) hbGrid = true;
+    else { var j = hbSlots.indexOf(id); if (j < 0) return; hbSlots[j] = hbSlots[0]; hbSlots[0] = id; hbGrid = false; }
+    var box = elPanel.querySelector('.hbpic'); if (!box || !hbLast) return;
+    hbPaint(hbLast, true);
+  }
+  function hbPaint(list, anim) {
+    var box = elPanel.querySelector('.hbpic'), ov = box && box.querySelector('.hbov'); if (!ov) return;
+    var W = box.clientWidth, H = box.clientHeight, dpr = Math.min(3, window.devicePixelRatio || 1), run = ++hbRun; if (!W) return;
+    hbW = W; hbHead = null;
+    var R = hbRects(W, H), bid = hbGrid ? '' : hbSlots[0], touch = !(window.matchMedia && matchMedia('(hover: hover)').matches);
+    var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (calm) hbNewAt = 0;
+    if (bid) { var r0 = R[bid]; ov.style.width = r0[2] + 'px'; ov.style.height = r0[3] + 'px'; }
+    list.forEach(function (w) { if (w.id === bid) ov.innerHTML = hbOver(w, list.length > 1); });
+    if (!bid) ov.innerHTML = '';
+    if (anim) { ov.classList.remove('mv'); void ov.offsetWidth; ov.classList.add('mv'); }
+    list.forEach(function (w) {
+      var el = box.querySelector('[data-hbw="' + w.id + '"]'), cv = el.firstChild, r = R[w.id], big = w.id === bid, s = el.style, I = hbInfo(w);
+      s.left = r[0] + 'px'; s.top = r[1] + 'px'; s.width = r[2] + 'px'; s.height = r[3] + 'px';
+      el.classList.toggle('big', big);
+      el.setAttribute('aria-label', w.name + ': ' + I.nm[I.si] + ', ' + w.D.t.length + ' Sterne' + (w.kom ? ', Serie ' + w.kom.n + ', Rekord ' + w.kom.rec : '') + (big ? '' : ', groß machen'));
+      if (big) el.removeAttribute('role'); else el.setAttribute('role', 'button');
+      el.tabIndex = big ? -1 : 0;
+      // Kleine Fenster zeichnen dasselbe Bild verkleinert
+      var k = big ? 1 : Math.max(.42, Math.min(1, r[2] / 420)), B = { W: r[2] / k, H: r[3] / k, t: (big ? hbTop(r[2], r[3]) : 22) / k, b: (r[3] - (big ? ov.querySelector('.hbbar').offsetHeight + 20 : 15)) / k };
+      w.max = big ? 1500 : 500; w.D.max = w.max;
+      var sc = (hbView === 'baum' ? hbBaum : hbGalaxie)(w.D, B), bk = document.createElement('canvas'), bg = bk.getContext('2d');
+      cv.width = bk.width = Math.max(1, Math.round(r[2] * dpr)); cv.height = bk.height = Math.max(1, Math.round(r[3] * dpr));
+      bg.scale(dpr * k, dpr * k); sc.back(bg);
+      w.p = { g: cv.getContext('2d'), B: B, sc: sc, bk: bk, z: dpr * k, big: big, cv: cv, l: 0, step: big ? (touch ? (w.kom ? 50 : 100) : 32) : touch ? 200 : 66 };
+    });
+    function frame() {
+      if (run !== hbRun || !ov.isConnected) return;
+      var now = Date.now(), pop = now - hbNewAt < 1000 || !!hbDead, live = pop;
+      list.forEach(function (w, i) {
+        var p = w.p; if ((p.sc.spin || w.kom) && !calm) live = true;
+        // Am PC 30, am Handy 10 (mit Komet 20) Bilder pro Sekunde, kleine Fenster seltener (schont den Akku)
+        if (now - p.l < (pop && (p.big || !touch) ? 0 : p.step)) return;
+        p.l = now;
+        var g = p.g, k0 = hbKom, d0 = hbDead, all = w.id === 'all';
+        g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(p.bk, 0, 0); g.setTransform(p.z, 0, 0, p.z, 0, 0);
+        p.sc.front(g, now, calm ? 0 : -(now / 240000 % 1) * 2 * Math.PI);
+        hbKom = w.kom ? { n: w.kom.n / w.kd * 30 } : null; hbKomL = w.kl || 0; if (!all) hbDead = null; hbHead = null;
+        hbKomDraw(g, p.B, now + i * 13000, calm, all ? hbKomAt : 0);
+        w.kl = hbKomL; hbKom = k0; if (!all) hbDead = d0;
+        if (p.big) { hbKomCard(ov, p.B); w.head = hbHead; }
+      });
+      var bw = list.filter(function (w) { return w.id === bid; })[0]; hbHead = bw ? bw.head : null;
+      if (live) requestAnimationFrame(frame);
     }
     frame();
   }
   function renderFort() {
     hbData(); // neue Häkchen zuerst merken
-    var R = hbRange(hbOff), past = !!R && hbOff > 0, more = !!R && !R.first && hbFirst() < R.a;
-    var D = hbData(R), NM = HB_NAMES[hbView], si = hbStage(D.n), last = HB_AT.length - 1, p = si < last ? (D.n - HB_AT[si]) / (HB_AT[si + 1] - HB_AT[si]) : 1;
-    var go = si < last ? 'noch ' + Math.ceil(HB_AT[si + 1] - D.n) + ' Punkte bis „' + NM[si + 1] + '“' : 'alle Meilensteine erreicht';
+    var R = hbRange(hbOff);
+    hbPast = !!R && hbOff > 0; hbMore = !!R && !R.first && hbFirst() < R.a;
+    hbKomUpdate(!hbPast);
+    var list = hbWins(R), D = list[0].D;
     // Neue Sterne seit dem letzten Ansehen erscheinen mit einem Pop
     var now = {}, fresh = {}, any = false;
     D.t.forEach(function (x) { now[x.key] = 1; if (hbKnown && !hbKnown[x.key]) { fresh[x.key] = 1; any = true; } });
     if (any) { hbNewSet = fresh; hbNewAt = Date.now(); }
     hbKnown = now;
-    hbKomUpdate(!past);
-    elPanel.innerHTML = '<div class="hbpic" style="height:' + hbHeight() + 'px"><canvas role="img" aria-label="Fortschritt: ' + NM[si] + ', ' + D.t.length + ' Häkchen' + (hbKom ? ', Serie ' + plTage(hbKom.n) + ', Rekord ' + plTage(hbKom.rec) : '') + '"></canvas>' +
-      (hbKom ? '<div class="hbcard" role="status"><b>☄️ ' + plTage(hbKom.n) + ' in Folge alles geschafft</b><span>' + (hbKom.n >= hbKom.rec ? 'Das ist dein Rekord!' : 'Rekord: ' + plTage(hbKom.rec)) + '</span></div>' : '') +
-      '<div class="hbttl"><b>' + NM[si] + '</b><span>' + si + ' von ' + last + ' Meilensteinen</span></div>' +
-      '<div class="hbsw" role="tablist" aria-label="Bild wählen">' + [['galaxie', 'Galaxie'], ['baum', 'Sternenbaum']].map(function (v) {
-        return '<button type="button" role="tab" data-act="hb-view" data-v="' + v[0] + '" aria-selected="' + (hbView === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="hbper"><div class="hbsw" role="tablist" aria-label="Zeitraum">' + [['all', 'Alltime'], ['year', 'Jahr'], ['sem', 'Semester']].map(function (v) {
-        return '<button type="button" role="tab" data-act="hb-per" data-v="' + v[0] + '" aria-selected="' + (hbPer === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
-      (R ? '<div class="hbsw hbnav"><button type="button" data-act="hb-nav" data-v="1" aria-label="Früher"' + (more ? '' : ' disabled') + '>‹</button><b>' + R.t + '</b><button type="button" data-act="hb-nav" data-v="-1" aria-label="Später"' + (past ? '' : ' disabled') + '>›</button></div>' : '') + '</div>' +
-      '<div class="hbbar"><div class="hbleg">' + D.cats.map(function (i) { return '<span><i style="background:' + hbCol(i) + '"></i>' + HB_CATS[i][0] + ' ' + D.cnt[i] + '</span>'; }).join('') + '</div>' +
-      '<span class="hbgo">' + (past ? (D.n ? Math.floor(D.n) + ' Punkte gesammelt' : 'In diesem Zeitraum ist nichts abgehakt.') : D.n ? go : 'Hak etwas ab, dann erscheint dein erster Stern.') + '</span><div class="hbtrk"><u style="width:' + hbF(p * 100) + '%"></u></div></div></div>';
-    hbLast = D; hbPaint(D);
+    elPanel.innerHTML = '<div class="hbpic" style="height:' + hbHeight() + 'px">' + list.map(function (w) {
+      return '<div class="hbw" data-hbw="' + w.id + '" style="--hc:' + w.col + '"><canvas></canvas><b>' + w.name + '</b><div class="hbtrk"><u style="width:' + hbF(hbInfo(w).p * 100) + '%;background:' + w.col + '"></u></div></div>'; }).join('') + '<div class="hbov"></div></div>';
+    hbLast = list; hbPaint(list);
   }
   function renderCustomBase(c0) {
     var id = c0 ? c0.id : tab.slice(2), c = c0;
@@ -4935,13 +5041,17 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
   // Komet antippen: Karte mit Serie und Rekord
   elPanel.addEventListener('click', function (e) {
-    var cv = e.target.closest('.hbpic canvas'); if (!cv) return;
-    var on = hbKomHit(e, cv, 34) && !hbKomOn; if (on === hbKomOn) return;
+    var el = e.target.closest('.hbw'); if (!el) return;
+    if (hbGrid || el.dataset.hbw !== hbSlots[0]) { hbGo(el.dataset.hbw); return; }
+    var on = hbKomHit(e, el.firstChild, 34) && !hbKomOn; if (on === hbKomOn) return;
     hbKomOn = on; if (hbLast) hbPaint(hbLast);
+  });
+  elPanel.addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('hbw')) { e.preventDefault(); hbGo(e.target.dataset.hbw); }
   });
   elPanel.addEventListener('pointermove', function (e) {
     if (e.pointerType !== 'mouse') return;
-    var cv = e.target.closest('.hbpic canvas'); if (cv) cv.style.cursor = hbKomHit(e, cv, 26) ? 'pointer' : '';
+    var el = e.target.closest('.hbw.big'); if (el) el.style.cursor = hbKomHit(e, el.firstChild, 26) ? 'pointer' : 'default';
   });
   elPanel.addEventListener('click', function (e) {
     var b = e.target.closest('[data-act]');
@@ -4978,6 +5088,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       else hbOff = Math.max(0, hbOff + +b.dataset.v);
       hbKnown = null; renderPanel(); return; // kein Pop beim Umschalten
     }
+    if (act === 'hb-grid') { hbGo(''); return; }
     if (act === 'hb-view') { hbView = b.dataset.v === 'baum' ? 'baum' : 'galaxie'; try { localStorage.setItem('tagesbuch:hbview', hbView); } catch (er) {} renderPanel(); return; }
     if (act === 'ev-uni') { evUni = b.dataset.v === '1'; try { localStorage.setItem('tagesbuch:evuni', evUni ? '1' : '0'); } catch (er) {} renderPanel(); renderEvents(); return; }
     if (act === 'ev-open') {
@@ -6197,7 +6308,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   window.addEventListener('resize', function () { renderRange(); if (ready && tab === 'all' && !addingTab) renderFort(); });
   // Wird der Kopf der Seite höher oder niedriger (z. B. Drive-Hinweis), passt sich die Höhe des Bildes an
   if (window.ResizeObserver) (function () {
-    var ro = new ResizeObserver(function () { var p = elPanel.querySelector('.hbpic'); var nh = hbHeight() + 'px'; if (p && p.style.height !== nh) { p.style.height = nh; if (hbLast) hbPaint(hbLast); } });
+    var ro = new ResizeObserver(function () { var p = elPanel.querySelector('.hbpic'); var nh = hbHeight() + 'px'; if (p && (p.style.height !== nh || p.clientWidth !== hbW)) { p.style.height = nh; if (hbLast) hbPaint(hbLast); } });
     [elTabs, document.getElementById('toolbar'), elSyncInfo && elSyncInfo.parentNode].forEach(function (x) { if (x) ro.observe(x); });
   })();
 
