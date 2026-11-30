@@ -787,7 +787,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 135</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 136</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -3606,6 +3606,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
      Alles Abgehakte lässt das Bild wachsen (Habits, Physio, Uni, To-do, Projekte; Ideen nicht).
      Wiederkehrende Einträge zählen zusammen 5 Punkte pro vollem Tag, egal wie viele es sind. Jede Aufgabe zählt 1 Punkt. */
   var HB_CATS = [['Habits', '#2DD4BF'], ['Physio', '#F2A54A'], ['Uni', '#8C9EFF'], ['To-do', '#7EE787'], ['Projekte', '#FF8FB8'], ['Weitere', '#F5D94E'], ['Sport', '#FF7A6B']];
+  var HB_PTS = [1, 1, 3, 1, 3, 1, 3]; // Punkte je Aufgabe: Uni, Projekt-Schritt und Sport-Einheit 3, To-do und Weitere 1 (Habits/Physio zählen pro Tag)
   var HB_AT = [0, 1, 15, 50, 120, 250, 450, 700];
   var HB_AT2 = [0, 1, 10, 30, 70, 140, 250, 400]; // Stufen der einzelnen Bereiche
   var HB_NAMES = {
@@ -3619,15 +3620,17 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   var PROG = {};
   function normProg(v) {
     var o = {};
-    if (v && typeof v === 'object') Object.keys(v).forEach(function (id) { var e = v[id]; if (Array.isArray(e) && KRE.test(e[0] || '') && HB_CATS[e[1]]) o[id] = [e[0], e[1]]; });
+    if (v && typeof v === 'object') Object.keys(v).forEach(function (id) { var e = v[id]; if (Array.isArray(e) && KRE.test(e[0] || '') && HB_CATS[e[1]]) o[id] = e[2] === 1 ? [e[0], e[1], 1] : [e[0], e[1]]; });
     return o;
   }
   try { PROG = normProg(JSON.parse(localStorage.getItem('tagesbuch:prog') || '{}')); } catch (e) {}
   function saveProg() { try { localStorage.setItem('tagesbuch:prog', JSON.stringify(PROG)); } catch (e) {} }
   function progTrack() {
     var ch = false;
-    function one(id, done, k, cat) {
-      if (done && !PROG[id]) { PROG[id] = [KRE.test(k || '') ? k : todayKey, cat]; ch = true; }
+    // klein: Kleinigkeit aus der Projekt-Liste, zählt 1 Punkt statt 3
+    function one(id, done, k, cat, klein) {
+      if (done && !PROG[id]) { PROG[id] = [KRE.test(k || '') ? k : todayKey, cat]; if (klein) PROG[id].push(1); ch = true; }
+      else if (done && klein && !PROG[id][2]) { PROG[id][2] = 1; ch = true; }
       else if (!done && PROG[id]) { delete PROG[id]; ch = true; }
     }
     var dc = uniTasksMode() ? 2 : 3;
@@ -3636,7 +3639,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     customTabs.forEach(function (c) { (isTodoTab(c) && c.todos || []).forEach(function (t) { one(t.id, !!t.done, t.done, 3); }); });
     (UNI.projects || []).forEach(function (p) {
       (p.steps || []).forEach(function (s) { one(s.id, !!s.done, s.done, 4); });
-      (p.list || []).forEach(function (x) { one(x.id, !!x.done, '', 4); });
+      (p.list || []).forEach(function (x) { one(x.id, !!x.done, '', 4, true); });
     });
     return ch;
   }
@@ -3646,11 +3649,11 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     if (only == null && ready && progTrack()) { saveProg(); scheduleSync(); }
     var byDay = {}, t = [], n = 0, fulls = 0, cnt = [0, 0, 0, 0, 0, 0, 0], catOf = {};
     deletedTabs.concat(customTabs).forEach(function (c) { catOf[c.id] = isHabit(c) ? 0 : isPhysio(c) ? 1 : isUni(c) ? 2 : isTodoTab(c) ? 3 : 5; });
-    Object.keys(PROG).forEach(function (id) { (byDay[PROG[id][0]] = byDay[PROG[id][0]] || []).push({ key: id, h: PROG[id][1], id: id }); });
+    Object.keys(PROG).forEach(function (id) { (byDay[PROG[id][0]] = byDay[PROG[id][0]] || []).push({ key: id, h: PROG[id][1], id: id, v: PROG[id][2] || HB_PTS[PROG[id][1]] }); });
     Object.keys(days).forEach(function (k) {
       if (k > todayKey) return;
       if (days[k].checks && Object.keys(days[k].checks).length) byDay[k] = byDay[k] || [];
-      (days[k].sports || []).forEach(function (s, i) { (byDay[k] = byDay[k] || []).push({ key: 'sp/' + (s.id || i) + '@' + k, h: 6, id: String(s.id || 'sport' + i), v: 2 }); });
+      (days[k].sports || []).forEach(function (s, i) { (byDay[k] = byDay[k] || []).push({ key: 'sp/' + (s.id || i) + '@' + k, h: 6, id: String(s.id || 'sport' + i), v: HB_PTS[6] }); });
     });
     Object.keys(byDay).sort().forEach(function (k) {
       if (R && (k < R.a || k > R.b)) return;
@@ -3659,7 +3662,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       if (rt.length) customTabs.forEach(function (c) { if (only != null && catOf[c.id] !== only) return; (c.items || []).forEach(function (it) { if (itemDue(it, k)) { due++; if (!isChecked(k, c.id, it.id)) open++; } }); });
       var full = due > 0 && !open, v = rt.length ? 5 / Math.max(due, rt.length) : 0, n0 = n, dn = daysBetween('2020-01-01', k);
       if (full) fulls++;
-      function add(x, fl, last) { cnt[x.h]++; t.push({ h: x.h, k: k, key: x.key, sd: hbHash(x.id + '@' + dn * 37), n: n, full: fl, last: last }); }
+      function add(x, fl, last) { cnt[x.h]++; t.push({ h: x.h, k: k, key: x.key, sd: hbHash(x.id + '@' + dn * 37), n: n, full: fl, last: last, g: x.v >= 3 }); }
       rt.forEach(function (x, i) { n = n0 + v * (i + 1); add(x, full, i === rt.length - 1); });
       byDay[k].forEach(function (x) { if (only != null && x.h !== only) return; n += x.v || 1; add(x, false, false); });
     });
@@ -3722,7 +3725,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     // Vier Arme, alle Kategorien gemischt: so bleibt die Galaxie rund, auch wenn eine Kategorie überwiegt
     var stars = hbThin(D.t, D.max).map(function (c) {
       var q = Math.sqrt(c.n / 5), r = 14 + 22 * q, w = 9 + r * .09, an = Math.floor(hbRnd(c.sd * 3 + c.h * 17) * 4) * Math.PI / 2 + .42 * q;
-      return { c: c, x: Math.cos(an) * r + (hbRnd(c.h * 999 + c.sd) - .5) * w * 2, y: Math.sin(an) * r + (hbRnd(c.h * 777 + c.sd) - .5) * w * 2, r: (c.full ? 2.6 : 2.1) + hbRnd(c.sd + c.h) * .9 };
+      return { c: c, x: Math.cos(an) * r + (hbRnd(c.h * 999 + c.sd) - .5) * w * 2, y: Math.sin(an) * r + (hbRnd(c.h * 777 + c.sd) - .5) * w * 2, r: (c.g ? 3.1 : c.full ? 2.6 : 2.1) + hbRnd(c.sd + c.h) * .9 };
     });
     var neb = [], NC = D.nc || ['124,92,255', '64,132,255', '226,92,190', '45,180,200'];
     if (N >= 15) for (var s = 0; s < 4; s++) for (var j = 1; j <= 4; j++) {
@@ -3774,7 +3777,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     var top = tips.reduce(function (m, p) { return Math.max(m, p.dep); }, 0), seg = tips.filter(function (p) { return p.dep >= Math.max(top - 3, 0) && (p.dep > 1 || top < 3); });
     var stars = hbThin(D.t, D.max).map(function (c) {
       var i = c.sd, p = seg[Math.floor(rnd(i * 3 + 1) * seg.length)], w = .25 + rnd(i * 3 + 2) * .75;
-      return { c: c, x: p.x + (p.x2 - p.x) * w + (rnd(i + 50) - .5) * 30 * S, y: p.y + (p.y2 - p.y) * w + (rnd(i + 90) - .5) * 30 * S, r: 2 + rnd(i + 5) * 1.5 };
+      return { c: c, x: p.x + (p.x2 - p.x) * w + (rnd(i + 50) - .5) * 30 * S, y: p.y + (p.y2 - p.y) * w + (rnd(i + 90) - .5) * 30 * S, r: (c.g ? 3.2 : 2) + rnd(i + 5) * 1.5 };
     });
     var u = Math.min(B.W / 540, (B.b - B.t) / 345), cx = B.W / 2, gy = B.b - 6, bs = .45 + .55 / (1 + D.fulls / 10), pu = Math.max(.6, Math.min(1, B.W / 800));
     return {
