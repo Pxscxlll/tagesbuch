@@ -433,7 +433,7 @@ body.fort .grid #dayCard { display: block; }
 .hbper .hbnav button { padding: 6px 9px; }
 .hbcard { position: absolute; padding: 9px 13px; border-radius: 11px; background: rgba(14, 18, 42, .94); border: 1px solid rgba(255, 255, 255, .2); font-size: .85rem; line-height: 1.4; pointer-events: none; opacity: 0; transition: opacity .15s; white-space: nowrap; }
 .hbcard.on { opacity: 1; z-index: 1; }
-.hbcard b { display: block; }
+.hbcard b { display: block; max-width: 72vw; overflow: hidden; text-overflow: ellipsis; }
 .hbcard span { color: #c3c9ee; font-size: .78rem; }
 .hbbar { position: absolute; left: 14px; right: 14px; bottom: 10px; font-size: .78rem; color: #dfe4ff; text-align: right; text-shadow: 0 1px 4px #060812; }
 .hbleg { display: flex; flex-wrap: wrap; gap: 2px 12px; text-align: left; }
@@ -793,7 +793,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 138</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 139</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -3764,7 +3764,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   // Beide liefern { back: fester Hintergrund, front(g, now): Sterne, spin: dreht sich }. B = freier Bereich { W, H, t (oben), b (unten) }
   function hbGalaxie(D, B) {
     var AT = D.at || HB_AT, N = D.n, si = hbStage(N, AT), cx = B.W / 2, cy = (B.t + B.b) / 2, hh = (B.b - B.t) / 2, hw = B.W / 2 - 14;
-    var fy = Math.max(.55, Math.min(.95, hh / hw)), u = Math.min(hw, (hh - 12) / fy) / 240;
+    var fy = Math.max(.55, Math.min(.95, hh / hw)), u = Math.max(.05, Math.min(hw, (hh - 12) / fy) / 240);
     function rad(n) { return 14 + 22 * Math.sqrt(n / 5); }
     var far = Math.max(rad(N), rad(AT[Math.min(si + 1, AT.length - 1)])), Z = Math.min(1, 240 / far) * u;
     // Vier Arme, alle Kategorien gemischt: so bleibt die Galaxie rund, auch wenn eine Kategorie überwiegt
@@ -3876,6 +3876,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     }
     return r;
   }
+  var hbKomC = null, hbKomSel = 0, hbHeads = [];
   var hbKom = null, hbKomL = 0, hbKomOn = false, hbKomAt = 0, hbDead = null, hbDeadAt = 0, hbHead = null, hbMerged = false;
   // Stand mit dem zuletzt gesehenen vergleichen (pro Gerät, erst nach dem Abgleich): gewachsen = Aufblitzen, gerissen = Verglühen
   function hbKomUpdate(show) {
@@ -3911,16 +3912,23 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     if (!hbKom) return;
     var want = Math.max(.08, Math.min(1, hbKom.n / 30)); // voll ausgewachsen bei 30 Tagen
     hbKomL = !hbKomL || calm ? want : hbKomL + (want - hbKomL) * .12; l = hbKomL;
-    var N = 60, len = .03 + .34 * l, w0 = 2.2 + 5 * l, h = hbKomPos(B, ph), fl = calm ? 0 : Math.max(0, 1 - (now - at) / 900), pts = [];
+    var C = hbKomC || HB_KB, N = 60, len = .03 + .34 * l, w0 = 2.2 + 5 * l, h = hbKomPos(B, ph), fl = calm ? 0 : Math.max(0, 1 - (now - at) / 900), pts = [];
     for (i = 0; i <= N; i++) pts.push(hbKomPos(B, ph - len * i / N));
     g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'butt'; g.setLineDash([]);
     for (var k = 0; k < 2; k++) for (i = 0; i < N; i++) { // weicher Schein, dann heller Kern
-      q = i / N; g.globalAlpha = Math.pow(1 - q, 1.6) * (k ? .75 : .2); g.strokeStyle = k ? (q < .25 ? '#f4fbff' : q < .6 ? '#a9dcff' : '#8f9bff') : '#5aa8ff';
+      q = i / N; g.globalAlpha = Math.pow(1 - q, 1.6) * (k ? .75 : .2); g.strokeStyle = k ? (q < .25 ? '#f4fbff' : q < .6 ? C.m : C.f) : C.g;
       g.lineWidth = Math.max(.6, (k ? w0 * .7 : w0 * 2.6) * (1 - q * .85)); g.beginPath(); g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[i + 1][0], pts[i + 1][1]); g.stroke();
     }
-    for (i = 0; i < Math.round(6 + 34 * l); i++) { q = (hbRnd(i + 3) + (calm ? 0 : now / 9000 % 1)) % 1; p = pts[Math.round(q * N)]; var s = w0 * (.5 + q * 2.4); hbDot(g, p[0] + (hbRnd(i * 5) - .5) * s, p[1] + (hbRnd(i * 9) - .5) * s, .5 + hbRnd(i) * .9, '#dff1ff', (1 - q) * .9); }
-    g.globalAlpha = 1; var r = (9 + 15 * l) * (1 + fl * 1.6); hbGlow(g, h[0], h[1], r, r, [[0, '#fff'], [.22, 'rgba(205,235,255,.95)'], [1, 'rgba(90,168,255,0)']]);
+    for (i = 0; i < Math.round(6 + 34 * l); i++) { q = (hbRnd(i + 3) + (calm ? 0 : now / 9000 % 1)) % 1; p = pts[Math.round(q * N)]; var s = w0 * (.5 + q * 2.4); hbDot(g, p[0] + (hbRnd(i * 5) - .5) * s, p[1] + (hbRnd(i * 9) - .5) * s, .5 + hbRnd(i) * .9, C.s, (1 - q) * .9); }
+    g.globalAlpha = 1; var r = (9 + 15 * l) * (1 + fl * 1.6); hbGlow(g, h[0], h[1], r, r, [[0, '#fff'], [.22, C.h], [1, C.z]]);
     g.restore(); hbDot(g, h[0], h[1], 1.8 + 2.4 * l, '#fff', 1); g.globalAlpha = 1; hbHead = h;
+  }
+  var HB_KB = { m: '#a9dcff', f: '#8f9bff', g: '#5aa8ff', s: '#dff1ff', h: 'rgba(205,235,255,.95)', z: 'rgba(90,168,255,0)' };
+  function hbPal(hex) { // Kometenfarben aus einer Grundfarbe
+    var c = [1, 3, 5].map(function (i) { return parseInt(hex.substr(i, 2), 16); });
+    function mx(t) { return c.map(function (v) { return Math.round(v + (255 - v) * t); }); }
+    function hx(a) { return '#' + a.map(function (v) { return (v < 16 ? '0' : '') + v.toString(16); }).join(''); }
+    return { m: hx(mx(.5)), f: hex, g: hex, s: hx(mx(.8)), h: 'rgba(' + mx(.7).join(',') + ',.95)', z: 'rgba(' + c.join(',') + ',0)' };
   }
   function hbKomCard(box, B) { // Karte wandert mit dem Kometen mit
     var c = box.querySelector('.hbcard'); if (!c) return;
@@ -3928,7 +3936,11 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     var w = c.offsetWidth, h = c.offsetHeight, y = hbHead[1] - h - 22; if (y < 52) y = hbHead[1] + 22;
     c.style.left = Math.max(8, Math.min(B.W - w - 8, hbHead[0] - w / 2)) + 'px'; c.style.top = y + 'px';
   }
-  function hbKomHit(e, cv, tol) { var r = cv.getBoundingClientRect(); return !!hbHead && Math.hypot(hbHead[0] - e.clientX + r.left, hbHead[1] - e.clientY + r.top) < tol; }
+  function hbKomHit(e, cv, tol) { // Nummer des getroffenen Kometen oder -1
+    var r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, j = -1, d = tol;
+    (hbHeads || []).forEach(function (p) { var q = Math.hypot(p[0] - x, p[1] - y); if (q < d) { d = q; j = p[2]; } });
+    return j;
+  }
   /* Fenster: „Alles“ und je eins für Habits, Physio, Uni und Sport (nur wenn es den Bereich gibt).
      hbSlots[0] ist das große, hbGrid = Übersicht mit allen gleich groß. Beim Start immer „Alles“ groß. */
   var hbSlots = ['all'], hbGrid = false, hbW = 0, hbPast = false, hbMore = false;
@@ -3940,7 +3952,8 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       if (!has && !D.t.length) return;
       var c = hbCol(x[2]), rgb = [1, 3, 5].map(function (i) { return parseInt(c.substr(i, 2), 16); }).join(','), w = { id: x[0], name: x[1], h: x[2], col: c, D: D, at: HB_AT2, kd: 30, kom: null };
       D.at = HB_AT2; D.nc = [rgb, '124,92,255', rgb, '64,132,255'];
-      if (!hbPast && x[2] !== 2) {
+      if (!hbPast && x[0] === 'habits') { var ks = hbHabKoms(); if (ks.length) w.koms = ks; }
+      else if (!hbPast && x[2] !== 2) {
         var s = x[0] === 'sport' ? hbSportStreak() : hbStreak(x[0] === 'habits' ? isHabit : isPhysio);
         if (s.n >= 2) { w.kom = s; if (x[0] === 'sport') w.kd = 12; w.ktx = x[0] === 'sport' ? s.n + ' Wochen in Folge 2× Kraft oder Bouldern' : plTage(s.n) + ' in Folge alle ' + (x[2] ? 'Übungen' : 'Habits'); }
       }
@@ -3959,6 +3972,34 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     }
     return r;
   }
+  // Serie eines einzelnen Habits: fällige Tage in Folge abgehakt (heute offen unterbricht nicht), mit Rekord
+  function hbItemRun(tid, it) {
+    var r = { n: 0, rec: 0, f: '', b: '' };
+    for (var k = it.start || todayKey, i = 0; k <= todayKey && i < 4000; k = addDays(k, 1), i++) {
+      if (!itemDue(it, k)) continue;
+      if (isChecked(k, tid, it.id)) { r.n++; r.f = k; if (r.n > r.rec) r.rec = r.n; }
+      else if (k !== todayKey) { r.n = 0; r.b = k; }
+    }
+    return r;
+  }
+  // Ein Komet pro Habit (ab 2 Tagen, höchstens 6, längste Serien zuerst), Farbe fest pro Habit.
+  // Gewachsen = Aufblitzen, gerissen = Verglühen; Vergleich mit tagesbuch:hbhrun (pro Gerät, erst nach dem Abgleich)
+  var HB_KC = ['#2DD4BF', '#F5C542', '#FF7AB6', '#A78BFA', '#7CE07C', '#FF9F5A', '#5AA8FF'];
+  function hbHabKoms() {
+    var o = null, out = [], seen = {}, nr = 0, cmp = ready && !(connected() && !hbMerged), now = Date.now();
+    try { o = JSON.parse(localStorage.getItem('tagesbuch:hbhrun') || 'null'); } catch (e) {}
+    customTabs.forEach(function (c) {
+      if (isHabit(c)) (c.items || []).forEach(function (it) {
+        var s = hbItemRun(c.id, it), p = o && o[it.id], x = { t: it.text || 'Habit', n: s.n, rec: s.rec, at: 0, cp: hbPal(HB_KC[nr++ % HB_KC.length]) };
+        seen[it.id] = { n: s.n, f: s.f };
+        if (cmp && p && p.n >= 2 && s.b > p.f) x.dead = { L: Math.min(1, p.n / 30), at: now };
+        else if (cmp && p && s.n > p.n && s.n >= 2) x.at = now;
+        if (s.n >= 2 || x.dead) out.push(x);
+      });
+    });
+    if (cmp) try { localStorage.setItem('tagesbuch:hbhrun', JSON.stringify(seen)); } catch (e) {}
+    return out.filter(function (x) { return x.n >= 2; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 6).concat(out.filter(function (x) { return x.n < 2; }));
+  }
   function hbInfo(w) {
     var si = hbStage(w.D.n, w.at), last = w.at.length - 1;
     return { si: si, last: last, p: si < last ? (w.D.n - w.at[si]) / (w.at[si + 1] - w.at[si]) : 1, left: si < last ? Math.ceil(w.at[si + 1] - w.D.n) : 0, nm: HB_NAMES[hbView] };
@@ -3966,7 +4007,9 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   // Titel, Umschalter, Zeitraum und Balken liegen über dem großen Fenster
   function hbOver(w, many) {
     var R = hbRange(hbOff), I = hbInfo(w), D = w.D, NM = I.nm, go = I.left ? 'noch ' + I.left + (I.left === 1 ? ' Punkt' : ' Punkte') + ' bis „' + NM[I.si + 1] + '“' : 'alle Meilensteine erreicht';
-    return (w.kom ? '<div class="hbcard" role="status"><b>☄️ ' + w.ktx + '</b><span>' + (w.kom.n >= w.kom.rec ? 'Das ist dein Rekord!' : 'Rekord: ' + (w.id === 'sport' ? w.kom.rec + ' Wochen' : plTage(w.kom.rec))) + '</span></div>' : '') +
+    var kc = w.koms ? w.koms[hbKomSel] : w.kom, ktx = w.koms ? kc && esc(kc.t) + ' · ' + plTage(kc.n) + ' in Folge' : w.ktx;
+    if (kc && kc.n < 2) kc = null;
+    return (kc ? '<div class="hbcard" role="status"><b>☄️ ' + ktx + '</b><span>' + (kc.n >= kc.rec ? 'Das ist dein Rekord!' : 'Rekord: ' + (w.id === 'sport' ? kc.rec + ' Wochen' : plTage(kc.rec))) + '</span></div>' : '') +
       '<div class="hbttl"><b>' + NM[I.si] + '</b><span>' + (w.h == null ? '' : w.name + ' · ') + I.si + ' von ' + I.last + (w.h == null ? ' Meilensteinen' : '') + '</span></div>' +
       '<div class="hbsw" role="tablist" aria-label="Bild wählen">' + [['galaxie', 'Galaxie'], ['baum', 'Sternenbaum']].map(function (v) {
         return '<button type="button" role="tab" data-act="hb-view" data-v="' + v[0] + '" aria-selected="' + (hbView === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
@@ -4001,7 +4044,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   function hbPaint(list, anim) {
     var box = elPanel.querySelector('.hbpic'), ov = box && box.querySelector('.hbov'); if (!ov) return;
     var W = box.clientWidth, H = box.clientHeight, dpr = Math.min(3, window.devicePixelRatio || 1), run = ++hbRun; if (!W) return;
-    hbW = W; hbHead = null;
+    hbW = W; hbHead = null; hbHeads = [];
     var R = hbRects(W, H), bid = hbGrid ? '' : hbSlots[0], touch = !(window.matchMedia && matchMedia('(hover: hover)').matches);
     var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (calm) hbNewAt = 0;
@@ -4013,7 +4056,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       var el = box.querySelector('[data-hbw="' + w.id + '"]'), cv = el.firstChild, r = R[w.id], big = w.id === bid, s = el.style, I = hbInfo(w);
       s.left = r[0] + 'px'; s.top = r[1] + 'px'; s.width = r[2] + 'px'; s.height = r[3] + 'px';
       el.classList.toggle('big', big);
-      el.setAttribute('aria-label', w.name + ': ' + I.nm[I.si] + ', ' + w.D.t.length + ' Sterne' + (w.kom ? ', Serie ' + w.kom.n + ', Rekord ' + w.kom.rec : '') + (big ? '' : ', groß machen'));
+      el.setAttribute('aria-label', w.name + ': ' + I.nm[I.si] + ', ' + w.D.t.length + ' Sterne' + (w.kom ? ', Serie ' + w.kom.n + ', Rekord ' + w.kom.rec : '') + (w.koms ? ', ' + w.koms.filter(function (q) { return q.n >= 2; }).map(function (q) { return q.t + ' ' + plTage(q.n) + ' in Folge'; }).join(', ') : '') + (big ? '' : ', groß machen'));
       if (big) el.removeAttribute('role'); else el.setAttribute('role', 'button');
       el.tabIndex = big ? -1 : 0;
       // Kleine Fenster zeichnen dasselbe Bild verkleinert
@@ -4021,26 +4064,37 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       w.max = big ? 1500 : 500; w.D.max = w.max;
       var sc = (hbView === 'baum' ? hbBaum : hbGalaxie)(w.D, B), bk = document.createElement('canvas'), bg = bk.getContext('2d');
       cv.width = bk.width = Math.max(1, Math.round(r[2] * dpr)); cv.height = bk.height = Math.max(1, Math.round(r[3] * dpr));
-      bg.scale(dpr * k, dpr * k); sc.back(bg);
-      w.p = { g: cv.getContext('2d'), B: B, sc: sc, bk: bk, z: dpr * k, big: big, cv: cv, l: 0, step: big ? (touch ? (w.kom ? 50 : 100) : 32) : touch ? 200 : 66 };
+      bg.scale(dpr * k, dpr * k); try { sc.back(bg); } catch (e) {} // zu kleines Fenster darf die App nie anhalten
+      w.p = { g: cv.getContext('2d'), B: B, sc: sc, bk: bk, z: dpr * k, big: big, cv: cv, l: 0, step: big ? (touch ? (w.kom || w.koms ? 50 : 100) : 32) : touch ? 200 : 66 };
     });
     function frame() {
       if (run !== hbRun || !ov.isConnected) return;
       var now = Date.now(), pop = now - hbNewAt < 1000 || !!hbDead, live = pop;
       list.forEach(function (w, i) {
-        var p = w.p; if ((p.sc.spin || w.kom) && !calm) live = true;
+        var p = w.p; if ((p.sc.spin || w.kom || w.koms) && !calm) live = true;
         // Am PC 30, am Handy 10 (mit Komet 20) Bilder pro Sekunde, kleine Fenster seltener (schont den Akku)
         if (now - p.l < (pop && (p.big || !touch) ? 0 : p.step)) return;
         p.l = now;
         var g = p.g, k0 = hbKom, d0 = hbDead, all = w.id === 'all';
         g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(p.bk, 0, 0); g.setTransform(p.z, 0, 0, p.z, 0, 0);
-        p.sc.front(g, now, calm ? 0 : -(now / 240000 % 1) * 2 * Math.PI);
+        try { p.sc.front(g, now, calm ? 0 : -(now / 240000 % 1) * 2 * Math.PI); } catch (e) {}
+        if (w.koms) { // mehrere Kometen, gleichmäßig über die Bahn verteilt
+          var m = w.koms.length, hs = [], da = hbDeadAt;
+          w.koms.forEach(function (q, j) {
+            hbKom = q.n >= 2 ? { n: q.n } : null; hbKomL = q.l || 0; hbDead = q.dead || null; hbDeadAt = q.dead ? q.dead.at : 0; hbHead = null; hbKomC = q.cp;
+            hbKomDraw(g, p.B, now + i * 13000 + j * 60000 / m, calm, q.at);
+            q.l = hbKomL; q.dead = hbDead; if (hbHead) hs.push([hbHead[0], hbHead[1], j]);
+          });
+          hbKomC = null; hbKom = k0; hbDead = d0; hbDeadAt = da;
+          if (p.big) { var sh = hs.filter(function (x) { return x[2] === hbKomSel; })[0]; hbHead = sh ? [sh[0], sh[1]] : null; hbKomCard(ov, p.B); w.head = hbHead; w.heads = hs; }
+          return;
+        }
         hbKom = w.kom ? { n: w.kom.n / w.kd * 30 } : null; hbKomL = w.kl || 0; if (!all) hbDead = null; hbHead = null;
         hbKomDraw(g, p.B, now + i * 13000, calm, all ? hbKomAt : 0);
         w.kl = hbKomL; hbKom = k0; if (!all) hbDead = d0;
-        if (p.big) { hbKomCard(ov, p.B); w.head = hbHead; }
+        if (p.big) { hbKomCard(ov, p.B); w.head = hbHead; w.heads = hbHead ? [[hbHead[0], hbHead[1], 0]] : []; }
       });
-      var bw = list.filter(function (w) { return w.id === bid; })[0]; hbHead = bw ? bw.head : null;
+      var bw = list.filter(function (w) { return w.id === bid; })[0]; hbHead = bw ? bw.head : null; hbHeads = bw && bw.heads || [];
       if (live) requestAnimationFrame(frame);
     }
     frame();
@@ -5120,15 +5174,16 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   elPanel.addEventListener('click', function (e) {
     var el = e.target.closest('.hbw'); if (!el) return;
     if (hbGrid || el.dataset.hbw !== hbSlots[0]) { hbGo(el.dataset.hbw); return; }
-    var on = hbKomHit(e, el.firstChild, 34) && !hbKomOn; if (on === hbKomOn) return;
-    hbKomOn = on; if (hbLast) hbPaint(hbLast);
+    var j = hbKomHit(e, el.firstChild, 34), on = j >= 0 && !(hbKomOn && j === hbKomSel);
+    if (on === hbKomOn && (!on || j === hbKomSel)) return;
+    hbKomOn = on; if (on) hbKomSel = j; if (hbLast) hbPaint(hbLast);
   });
   elPanel.addEventListener('keydown', function (e) {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('hbw')) { e.preventDefault(); hbGo(e.target.dataset.hbw); }
   });
   elPanel.addEventListener('pointermove', function (e) {
     if (e.pointerType !== 'mouse') return;
-    var el = e.target.closest('.hbw.big'); if (el) el.style.cursor = hbKomHit(e, el.firstChild, 26) ? 'pointer' : 'default';
+    var el = e.target.closest('.hbw.big'); if (el) el.style.cursor = hbKomHit(e, el.firstChild, 26) >= 0 ? 'pointer' : 'default';
   });
   elPanel.addEventListener('click', function (e) {
     var b = e.target.closest('[data-act]');
