@@ -793,7 +793,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 139</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 140</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -3952,7 +3952,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       if (!has && !D.t.length) return;
       var c = hbCol(x[2]), rgb = [1, 3, 5].map(function (i) { return parseInt(c.substr(i, 2), 16); }).join(','), w = { id: x[0], name: x[1], h: x[2], col: c, D: D, at: HB_AT2, kd: 30, kom: null };
       D.at = HB_AT2; D.nc = [rgb, '124,92,255', rgb, '64,132,255'];
-      if (!hbPast && x[0] === 'habits') { var ks = hbHabKoms(); if (ks.length) w.koms = ks; }
+      if (!hbPast && x[2] < 2) { var ks = hbHabKoms(x[2] ? isPhysio : isHabit, x[2] ? 'tagesbuch:hbprun' : 'tagesbuch:hbhrun'); if (ks.length) w.koms = ks; }
       else if (!hbPast && x[2] !== 2) {
         var s = x[0] === 'sport' ? hbSportStreak() : hbStreak(x[0] === 'habits' ? isHabit : isPhysio);
         if (s.n >= 2) { w.kom = s; if (x[0] === 'sport') w.kd = 12; w.ktx = x[0] === 'sport' ? s.n + ' Wochen in Folge 2× Kraft oder Bouldern' : plTage(s.n) + ' in Folge alle ' + (x[2] ? 'Übungen' : 'Habits'); }
@@ -3982,14 +3982,15 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     }
     return r;
   }
-  // Ein Komet pro Habit (ab 2 Tagen, höchstens 6, längste Serien zuerst), Farbe fest pro Habit.
-  // Gewachsen = Aufblitzen, gerissen = Verglühen; Vergleich mit tagesbuch:hbhrun (pro Gerät, erst nach dem Abgleich)
+  // Ein Komet pro Habit bzw. Physio-Übung (ab 2 Tagen, pausierte nicht, höchstens 6, längste Serien zuerst), Farbe fest pro Habit.
+  // Gewachsen = Aufblitzen, gerissen = Verglühen; Vergleich mit tagesbuch:hbhrun bzw. hbprun (pro Gerät, erst nach dem Abgleich)
   var HB_KC = ['#2DD4BF', '#F5C542', '#FF7AB6', '#A78BFA', '#7CE07C', '#FF9F5A', '#5AA8FF'];
-  function hbHabKoms() {
+  function hbHabKoms(pick, key) {
     var o = null, out = [], seen = {}, nr = 0, cmp = ready && !(connected() && !hbMerged), now = Date.now();
-    try { o = JSON.parse(localStorage.getItem('tagesbuch:hbhrun') || 'null'); } catch (e) {}
+    try { o = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
     customTabs.forEach(function (c) {
-      if (isHabit(c)) (c.items || []).forEach(function (it) {
+      if (pick(c)) (c.items || []).forEach(function (it) {
+        if (it.p) return;
         var s = hbItemRun(c.id, it), p = o && o[it.id], x = { t: it.text || 'Habit', n: s.n, rec: s.rec, at: 0, cp: hbPal(HB_KC[nr++ % HB_KC.length]) };
         seen[it.id] = { n: s.n, f: s.f };
         if (cmp && p && p.n >= 2 && s.b > p.f) x.dead = { L: Math.min(1, p.n / 30), at: now };
@@ -3997,7 +3998,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
         if (s.n >= 2 || x.dead) out.push(x);
       });
     });
-    if (cmp) try { localStorage.setItem('tagesbuch:hbhrun', JSON.stringify(seen)); } catch (e) {}
+    if (cmp) try { localStorage.setItem(key, JSON.stringify(seen)); } catch (e) {}
     return out.filter(function (x) { return x.n >= 2; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 6).concat(out.filter(function (x) { return x.n < 2; }));
   }
   function hbInfo(w) {
