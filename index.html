@@ -410,7 +410,8 @@ button.pj-pers { padding: 6px 12px; }
 .hbov.mv { animation: hbin .5s; }
 @keyframes hbin { 0%, 75% { opacity: 0; } }
 .hbmin { position: absolute; right: 10px; top: 54px; width: 38px; height: 36px; border: 0; border-radius: 9px; background: rgba(6, 8, 18, .6); color: #fff; font: inherit; font-size: 1.05rem; cursor: pointer; }
-@media (hover: hover) { .hbw:not(.big):hover::after { box-shadow: inset 0 0 0 2px var(--hc); } .hbpic .hbmin:hover { background: #2b3050; color: #fff; } }
+@media (hover: hover) { .hbw:not(.big):hover::after { box-shadow: inset 0 0 0 2px var(--hc); } .hbpic .hbmin:hover, .hbpic .hbpp:hover { background: #2b3050; color: #fff; } }
+@media (prefers-reduced-motion: reduce) { .hbper, .hbpp i { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .hbw { transition: none; } .hbov.mv { animation: none; } }
 /* ohne Kartenrahmen, das Bild reicht bis an den Rand */
 body.fort #dayCard { padding: 0; border: 0; background: none; }
@@ -425,7 +426,11 @@ body.fort .grid #dayCard { display: block; }
 .hbsw button:disabled { opacity: .3; cursor: default; }
 .hbsw button[aria-selected="true"] { background: rgba(255, 255, 255, .18); color: #fff; }
 /* Zeitraum: untereinander am linken Rand unter dem Titel, darunter in derselben Spalte das Blättern */
-.hbper { position: absolute; left: 10px; top: 58px; display: flex; flex-direction: column; gap: 2px; padding: 3px; border-radius: 9px; background: rgba(6, 8, 18, .6); }
+.hbpp { position: absolute; left: 10px; top: 58px; border: 0; border-radius: 9px; padding: 7px 11px; background: rgba(6, 8, 18, .6); color: #fff; font: inherit; font-size: .8rem; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.hbpp i { font-style: normal; color: #c3c9ee; margin-left: 5px; display: inline-block; transition: transform .2s; }
+.hbpp[aria-expanded="true"] i { transform: rotate(180deg); }
+.hbper { position: absolute; left: 10px; top: 96px; display: flex; flex-direction: column; gap: 2px; padding: 3px; border-radius: 9px; background: rgba(14, 18, 42, .96); border: 1px solid rgba(255, 255, 255, .14); opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .15s, transform .15s, visibility .15s; }
+.hbper.on { opacity: 1; visibility: visible; transform: none; }
 .hbper .hbsw { position: static; padding: 0; background: none; flex-direction: column; }
 .hbper .hbsw:not(.hbnav) button { text-align: left; }
 .hbper .hbnav { flex-direction: row; align-items: center; justify-content: space-between; border-top: 1px solid rgba(255, 255, 255, .14); border-radius: 0; }
@@ -450,7 +455,8 @@ body.fort .grid #dayCard { display: block; }
 @media (max-width: 600px) {
   .hbttl { left: 11px; top: 8px; } .hbttl b { font-size: .95rem; } .hbttl span { font-size: .72rem; }
   .hbsw { right: 7px; top: 7px; } .hbsw button { padding: 6px 8px; font-size: .75rem; }
-  .hbper { left: 7px; top: 50px; }
+  .hbpp { left: 7px; top: 50px; font-size: .75rem; }
+  .hbper { left: 7px; top: 86px; }
   .hbmin { right: 7px; top: 50px; }
   .hbnav b { min-width: 70px; font-size: .75rem; }
   .hbbar { left: 11px; right: 11px; bottom: 8px; font-size: .74rem; }
@@ -793,7 +799,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 140</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 141</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -4015,11 +4021,19 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       '<div class="hbsw" role="tablist" aria-label="Bild wählen">' + [['galaxie', 'Galaxie'], ['baum', 'Sternenbaum']].map(function (v) {
         return '<button type="button" role="tab" data-act="hb-view" data-v="' + v[0] + '" aria-selected="' + (hbView === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
       (many ? '<button type="button" class="hbmin" data-act="hb-grid" aria-label="Verkleinern: alle Fenster zeigen" title="Alle Fenster zeigen">⊞</button>' : '') +
-      '<div class="hbper"><div class="hbsw" role="tablist" aria-label="Zeitraum">' + [['all', 'Alltime'], ['year', 'Jahr'], ['sem', 'Semester']].map(function (v) {
+      '<button type="button" class="hbpp" data-act="hb-pp" aria-expanded="' + hbPerOpen + '" aria-label="Zeitraum wählen">' + { all: 'Alltime', year: 'Jahr', sem: 'Semester' }[hbPer] + (R ? ' · ' + R.t : '') + '<i aria-hidden="true">▾</i></button>' +
+      '<div class="hbper' + (hbPerOpen ? ' on' : '') + '"><div class="hbsw" role="tablist" aria-label="Zeitraum">' + [['all', 'Alltime'], ['year', 'Jahr'], ['sem', 'Semester']].map(function (v) {
         return '<button type="button" role="tab" data-act="hb-per" data-v="' + v[0] + '" aria-selected="' + (hbPer === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
       (R ? '<div class="hbsw hbnav"><button type="button" data-act="hb-nav" data-v="1" aria-label="Früher"' + (hbMore ? '' : ' disabled') + '>‹</button><b>' + R.t + '</b><button type="button" data-act="hb-nav" data-v="-1" aria-label="Später"' + (hbPast ? '' : ' disabled') + '>›</button></div>' : '') + '</div>' +
       '<div class="hbbar"><div class="hbleg">' + D.cats.map(function (i) { return '<span><i style="background:' + hbCol(i) + '"></i>' + (w.h == null ? HB_CATS[i][0] : i === 6 ? 'Einheiten' : 'Häkchen') + ' ' + D.cnt[i] + '</span>'; }).join('') + '</div>' +
       '<span class="hbgo">' + (hbPast ? (D.n ? Math.floor(D.n) + ' Punkte gesammelt' : 'In diesem Zeitraum ist hier nichts abgehakt.') : D.n ? go : w.id === 'sport' ? 'Trag Sport ein, dann erscheint dein erster Stern.' : 'Hak etwas ab, dann erscheint dein erster Stern.') + '</span><div class="hbtrk"><u style="width:' + hbF(I.p * 100) + '%;background:' + w.col + '"></u></div></div>';
+  }
+  // Zeitraum-Auswahl auf- und zuklappen, ohne neu zu zeichnen
+  var hbPerOpen = false;
+  function hbPerSet(on) {
+    hbPerOpen = on; var ov = elPanel.querySelector('.hbov'); if (!ov) return;
+    var p = ov.querySelector('.hbper'), b = ov.querySelector('.hbpp');
+    if (p) p.classList.toggle('on', on); if (b) b.setAttribute('aria-expanded', on);
   }
   function hbTop(W, H) { return H > W * .9 && W < 600 || W < 400 ? 136 : 56; }
   function hbRects(W, H) { // [links, oben, Breite, Höhe] je Fenster, hbSlots[0] zuerst
@@ -4036,7 +4050,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     return o;
   }
   function hbGo(id) { // Fenster groß machen (id) oder Übersicht zeigen (leer)
-    hbKomOn = false;
+    hbKomOn = false; hbPerOpen = false;
     if (!id) hbGrid = true;
     else { var j = hbSlots.indexOf(id); if (j < 0) return; hbSlots[j] = hbSlots[0]; hbSlots[0] = id; hbGrid = false; }
     var box = elPanel.querySelector('.hbpic'); if (!box || !hbLast) return;
@@ -5174,12 +5188,14 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   // Komet antippen: Karte mit Serie und Rekord
   elPanel.addEventListener('click', function (e) {
     var el = e.target.closest('.hbw'); if (!el) return;
+    if (hbPerOpen) { hbPerSet(false); return; }
     if (hbGrid || el.dataset.hbw !== hbSlots[0]) { hbGo(el.dataset.hbw); return; }
     var j = hbKomHit(e, el.firstChild, 34), on = j >= 0 && !(hbKomOn && j === hbKomSel);
     if (on === hbKomOn && (!on || j === hbKomSel)) return;
     hbKomOn = on; if (on) hbKomSel = j; if (hbLast) hbPaint(hbLast);
   });
   elPanel.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && hbPerOpen) { hbPerSet(false); return; }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('hbw')) { e.preventDefault(); hbGo(e.target.dataset.hbw); }
   });
   elPanel.addEventListener('pointermove', function (e) {
@@ -5216,6 +5232,8 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     }
     // Tag/Woche im Stundenplan ist dieselbe Einstellung wie oben (Tag | Woche | Monat | Jahr)
     if (act === 'plan-view') { setVMode(b.dataset.v === 'day' ? 'day' : 'week'); return; }
+    if (act === 'hb-pp') { hbPerSet(!hbPerOpen); return; }
+    if (hbPerOpen && act !== 'hb-nav') hbPerSet(false); // gewählt oder anderes angetippt: zu, beim Blättern bleibt sie offen
     if (act === 'hb-per' || act === 'hb-nav') {
       if (act === 'hb-per') { hbPer = b.dataset.v; hbOff = 0; try { localStorage.setItem('tagesbuch:hbper', hbPer); } catch (er) {} }
       else hbOff = Math.max(0, hbOff + +b.dataset.v);
