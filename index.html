@@ -441,6 +441,12 @@ body.fort .grid #dayCard { display: block; }
 .hbgo { display: block; }
 .hbtrk { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .16); margin-top: 4px; overflow: hidden; }
 .hbbar u { display: block; height: 100%; border-radius: 3px; background: #2DD4BF; }
+.phy-goal { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.phy-goal .stepper > span { min-width: 92px; text-align: center; }
+.pz { margin-top: 10px; }
+.pz .list { margin-top: 8px; }
+.pz .item-main { color: var(--muted); }
+.exlib { margin: 6px 0 2px; }
 @media (max-width: 600px) {
   .hbttl { left: 11px; top: 8px; } .hbttl b { font-size: .95rem; } .hbttl span { font-size: .72rem; }
   .hbsw { right: 7px; top: 7px; } .hbsw button { padding: 6px 8px; font-size: .75rem; }
@@ -787,7 +793,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 137</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 138</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -842,6 +848,13 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
           <div class="snd-vol"><span class="label">Lautstärke</span><input type="range" id="sndVol" min="5" max="100" step="5" aria-label="Lautstärke"><span id="sndVolTxt"></span></div>
           <div><span class="label">Tonart</span><ul class="snd-list" id="sndList"></ul></div>
         </div>
+      </div>
+    </details>
+    <details class="set-sec" id="setPhy" hidden>
+      <summary><span>Physio</span><span class="set-sum" id="phySum"></span></summary>
+      <div class="panel set-body">
+        <p class="hint">Gilt auf allen Geräten. Ab so vielen erledigten Übungen ist der Tag geschafft (Feier, Serie, Fortschritt). Alles darüber zählt als Bonus. Sind an einem Tag weniger fällig, reichen alle.</p>
+        <div class="phy-goal"><span class="label">Tagesziel</span><span class="stepper"><button type="button" id="phyDec" aria-label="Tagesziel kleiner">−</button><span><b id="phyVal"></b> Übungen</span><button type="button" id="phyInc" aria-label="Tagesziel größer">+</button></span></div>
       </div>
     </details>
     <details class="set-sec" id="setCal">
@@ -976,6 +989,9 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   try { var egr = JSON.parse(localStorage.getItem('tagesbuch:evgen') || '{}'); if (egr && typeof egr === 'object') evGeneral = egr; } catch (e) {}
   function titleKey(t) { return String(t || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
   var customSports = [], addingSport = false, sImportMsg = null;
+  // Ausgeblendete Übungen der Schnellauswahl: { kleingeschriebener Name: Tag }. Taucht die Übung danach wieder auf, ist sie zurück.
+  var EXHIDE = {};
+  try { EXHIDE = JSON.parse(localStorage.getItem('tagesbuch:exhide') || '{}') || {}; } catch (e) {}
   try { var csr = localStorage.getItem('tagesbuch:csports'); if (csr) customSports = JSON.parse(csr); } catch (e) {}
   try {
     if (localStorage.getItem('tagesbuch:sportsfull') !== '1') {
@@ -1396,10 +1412,10 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       return { p: p, none: '–' };
     }
     if (/^c_/.test(t)) {
-      var tid = t.slice(2), due = dueItems(tid, k);
+      var tid = t.slice(2), RDs = rDay(tabById(tid) || { id: tid }, k), due = RDs.due;
       if (due.length) {
-        var dn = due.filter(function (it) { return isChecked(k, tid, it.id); }).length;
-        p.push('<span><i class="dot c"></i>' + dn + '/' + due.length + ' erledigt' + (dn === due.length ? ' ✓' : '') + '</span>');
+        var dn = RDs.done;
+        p.push('<span><i class="dot c"></i>' + Math.min(dn, RDs.goal) + '/' + RDs.goal + ' erledigt' + (RDs.ok ? ' ✓' : '') + (RDs.bonus ? ' +' + RDs.bonus : '') + '</span>');
       }
       if (d && d.custom && d.custom[tid]) p.push(NOTE_IC);
       return { p: p, none: '–' };
@@ -1489,7 +1505,9 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     function grp(x) { return x.kind === 'citem' ? (isPhysio(tabById(x.tid)) ? 'physio' : isHabit(tabById(x.tid)) ? 'habits' : 'other') : 'task'; }
     G.forEach(function (g) {
       var l = td.filter(function (x) { return grp(x) === g[0]; }); if (!l.length) return;
-      var n = l.filter(function (x) { return x.done; }).length, p = n / l.length, title = g[1] + ': ' + n + ' von ' + l.length + ' erledigt';
+      var n = l.filter(function (x) { return x.done; }).length, tot = l.length;
+      if (g[0] === 'physio') { n = 0; tot = 0; customTabs.filter(isPhysio).forEach(function (c) { var r = rDay(c, selected); n += Math.min(r.done, r.goal); tot += r.goal; }); if (!tot) return; }
+      var p = n / tot, title = g[1] + ': ' + n + ' von ' + tot + ' erledigt';
       var from = ringPrev[g[0]] != null ? ringPrev[g[0]] : 0; ringPrev[g[0]] = p; fin.push((113.1 * (1 - p)).toFixed(1));
       h += '<span class="dring" style="--rc:' + g[2] + '" title="' + esc(title) + '" role="img" aria-label="' + esc(title) + '"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="bgc" cx="22" cy="22" r="18"/><circle class="fgc" cx="22" cy="22" r="18" stroke-dasharray="113.1" stroke-dashoffset="' + (113.1 * (1 - from)).toFixed(1) + '"/></svg><span' + (p >= 1 ? ' class="full"' : '') + '>' + (p >= 1 ? '✓' : Math.round(p * 100) + '%') + '</span></span>';
     });
@@ -2116,10 +2134,14 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
           var o = { id: it.id.slice(0, 20), text: it.text.slice(0, 120), rep: ['daily', 'weekdays', 'weekly', 'once'].indexOf(it.rep) >= 0 ? it.rep : 'daily', start: it.start };
           if (/^\d{4}-\d{2}-\d{2}$/.test(it.until || '')) o.until = it.until;
           if (typeof it.n === 'string' && it.n) o.n = it.n.slice(0, 5000);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(it.p || '')) o.p = it.p;
+          var pz = (Array.isArray(it.pz) ? it.pz : []).filter(function (z) { return Array.isArray(z) && /^\d{4}-\d{2}-\d{2}$/.test(z[0] || '') && /^\d{4}-\d{2}-\d{2}$/.test(z[1] || '') && z[0] <= z[1]; }).slice(-20);
+          if (pz.length) o.pz = pz.map(function (z) { return [z[0], z[1]]; });
           return o;
         }).slice(0, 50);
         var o2 = { id: c.id.slice(0, 20), name: c.name.slice(0, 24), items: items };
         if (c.kind === 'uni' || c.kind === 'physio' || c.kind === 'habits' || c.kind === 'todo') o2.kind = c.kind;
+        if (c.goal >= 1 && c.goal <= 30) o2.goal = Math.round(c.goal);
         if (typeof c.inotes === 'boolean') o2.inotes = c.inotes;
         var lz = normLessons(c.lessons), tz = normTodos(c.todos);
         if (lz.length) o2.lessons = lz;
@@ -2184,7 +2206,10 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     for (var i = 0; i < REPS.length; i++) if (REPS[i][0] === r) return REPS[i][1];
     return '';
   }
+  // Pausiert (Physio, Habits): it.p = pausiert seit, it.pz = frühere Pausen [von, bis]. Pausierte Tage sind nicht fällig.
+  function itemOff(it, k) { if (it.p && k >= it.p) return true; return (it.pz || []).some(function (z) { return k >= z[0] && k <= z[1]; }); }
   function itemDue(it, k) {
+    if (itemOff(it, k)) return false;
     if (k < it.start || (it.until && k > it.until)) return false;
     var dow = parseKey(k).getDay();
     if (it.rep === 'daily') return true;
@@ -2194,6 +2219,12 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   }
   function tabById(id) { return customTabs.filter(function (x) { return x.id === id; })[0]; }
   function dueItems(id, k) { var c = tabById(id); return c ? (c.items || []).filter(function (it) { return itemDue(it, k); }) : []; }
+  // Tagesziel: Physio ist geschafft ab c.goal (Standard 5) erledigten Übungen, der Rest ist Bonus; Habits und Weitere: alle fälligen
+  function rGoal(c) { return isPhysio(c) ? (c.goal || 5) : 0; }
+  function rDay(c, k) {
+    var due = dueItems(c.id, k), done = due.filter(function (it) { return isChecked(k, c.id, it.id); }).length, g = rGoal(c), goal = g ? Math.min(g, due.length) : due.length;
+    return { due: due, n: due.length, done: done, goal: goal, ok: due.length > 0 && done >= goal, bonus: Math.max(0, done - goal) };
+  }
   function isChecked(k, tid, iid) { var d = days[k]; return !!(d && d.checks && d.checks[tid] && d.checks[tid][iid]); }
   /* ---------- Uni-Tab: Stundenplan und Aufgaben ---------- */
   var KRE = /^\d{4}-\d{2}-\d{2}$/, HMRE = /^\d{2}:\d{2}$/;
@@ -2452,7 +2483,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       if (k < first) break;
       var due = dueItems(c.id, k);
       if (due.length) {
-        if (due.every(function (it) { return isChecked(k, c.id, it.id); })) { r.total++; if (going) r.run++; }
+        if (rDay(c, k).ok) { r.total++; if (going) r.run++; }
         else if (k !== todayKey) going = false;
       }
       d.setDate(d.getDate() - 1);
@@ -2477,7 +2508,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   // withTotal: im Physio-Tab zusätzlich die Gesamtzahl; in „Alle“ nur die Serie (wenig Platz)
   function streakHtml(c, withTotal) {
     var s = physioStreak(c), h = '';
-    var wd = isHabit(c) ? 'alle Habits' : 'alle Übungen';
+    var wd = isHabit(c) ? 'alle Habits' : 'das Tagesziel';
     if (s.run) h += '<span class="streak" data-run="' + s.run + '" title="' + plTage(s.run) + ' in Folge ' + wd + ' gemacht">🔥 ' + plTage(s.run) + '</span>';
     if (withTotal && s.total) h += '<span class="streak tot" title="An ' + plTage(s.total).replace(/e$/, 'en') + ' insgesamt ' + wd + ' gemacht">✓ ' + s.total + '× geschafft</span>';
     return h;
@@ -2631,7 +2662,21 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     try { localStorage.setItem('tagesbuch:theme', themeId); } catch (er) {}
     applyTheme(); renderTheme();
   });
+  function phyDraw() {
+    var c = customTabs.filter(isPhysio)[0], sec = document.getElementById('setPhy');
+    sec.hidden = !c; if (!c) return;
+    var v = rGoal(c); document.getElementById('phyVal').textContent = v; document.getElementById('phySum').textContent = v + ' Übungen';
+    document.getElementById('phyDec').disabled = v <= 1 || !ready; document.getElementById('phyInc').disabled = v >= 30 || !ready;
+  }
+  ['phyDec', 'phyInc'].forEach(function (id, i) {
+    document.getElementById(id).addEventListener('click', function () {
+      var ps = customTabs.filter(isPhysio); if (!ps.length || !ready) return;
+      var v = Math.max(1, Math.min(30, rGoal(ps[0]) + (i ? 1 : -1)));
+      ps.forEach(function (c) { c.goal = v; }); savePrefs(); phyDraw(); renderAll();
+    });
+  });
   function renderSettings() {
+    phyDraw();
     renderTheme();
     renderAccent();
     sndSumDraw();
@@ -3659,7 +3704,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       if (R && (k < R.a || k > R.b)) return;
       var ck = k <= todayKey && days[k] && days[k].checks || {}, due = 0, open = 0, rt = [];
       Object.keys(ck).sort().forEach(function (tid) { if (only != null && (catOf[tid] == null ? 5 : catOf[tid]) !== only) return; Object.keys(ck[tid]).sort().forEach(function (id) { if (ck[tid][id]) rt.push({ key: tid + '/' + id + '@' + k, h: catOf[tid] == null ? 5 : catOf[tid], id: id }); }); });
-      if (rt.length) customTabs.forEach(function (c) { if (only != null && catOf[c.id] !== only) return; (c.items || []).forEach(function (it) { if (itemDue(it, k)) { due++; if (!isChecked(k, c.id, it.id)) open++; } }); });
+      if (rt.length) customTabs.forEach(function (c) { if (only != null && catOf[c.id] !== only) return; var r = rDay(c, k); due += r.goal; open += Math.max(0, r.goal - r.done); });
       var full = due > 0 && !open, v = rt.length ? 5 / Math.max(due, rt.length) : 0, n0 = n, dn = daysBetween('2020-01-01', k);
       if (full) fulls++;
       function add(x, fl, last) { cnt[x.h]++; t.push({ h: x.h, k: k, key: x.key, sd: hbHash(x.id + '@' + dn * 37), n: n, full: fl, last: last, g: x.v >= 3 }); }
@@ -3821,9 +3866,10 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   function hbStreak(pick) {
     var its = [], a = todayKey, r = { n: 0, rec: 0, f: '', b: '' };
     customTabs.forEach(function (c) { if ((pick || isRoutine)(c)) (c.items || []).forEach(function (it) { its.push([c.id, it]); if (it.start && it.start < a) a = it.start; }); });
+    var tabsR = customTabs.filter(pick || isRoutine);
     for (var k = a, i = 0; k <= todayKey && i < 4000 && its.length; k = addDays(k, 1), i++) {
       var due = 0, open = 0;
-      its.forEach(function (x) { if (itemDue(x[1], k)) { due++; if (!isChecked(k, x[0], x[1].id)) open++; } });
+      tabsR.forEach(function (c) { var r = rDay(c, k); due += r.goal; open += Math.max(0, r.goal - r.done); });
       if (!due) continue;
       if (!open) { r.n++; r.f = k; if (r.n > r.rec) r.rec = r.n; }
       else if (k !== todayKey) { r.n = 0; r.b = k; }
@@ -4014,12 +4060,14 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       return '<div class="hbw" data-hbw="' + w.id + '" style="--hc:' + w.col + '"><canvas></canvas><b>' + w.name + '</b><div class="hbtrk"><u style="width:' + hbF(hbInfo(w).p * 100) + '%;background:' + w.col + '"></u></div></div>'; }).join('') + '<div class="hbov"></div></div>';
     hbLast = list; hbPaint(list);
   }
+  var pzOpen = false;
+  document.addEventListener('toggle', function (e) { if (e.target.classList && e.target.classList.contains('pz')) pzOpen = e.target.open; }, true);
   function renderCustomBase(c0) {
     var id = c0 ? c0.id : tab.slice(2), c = c0;
     var d = days[selected] || blank();
     var due = dueItems(id, selected), nDone = due.filter(function (it) { return isChecked(selected, id, it.id); }).length;
-    var wordPl = isHabit(c) ? 'Habits' : 'Übungen';
-    var h = '<div class="field">' + (due.length ? progHead(wordPl, nDone, due.length, c ? c.name : '', null, streakHtml(c, true)) : '<span class="label">' + wordPl + '</span>');
+    var wordPl = isHabit(c) ? 'Habits' : 'Übungen', RD = rDay(c || { id: id }, selected), canP = c && isRoutine(c) && selected >= todayKey;
+    var h = '<div class="field">' + (due.length ? progHead(RD.goal < RD.n ? 'Tagesziel' : wordPl, Math.min(nDone, RD.goal), RD.goal, c ? c.name : '', null, (RD.bonus ? '<span class="streak tot" title="Über dem Tagesziel">+' + RD.bonus + ' Bonus</span>' : '') + streakHtml(c, true)) : '<span class="label">' + wordPl + '</span>');
     if (due.length) {
       h += '<ul class="list">' + due.map(function (it) {
         if (editItem === it.id) {
@@ -4042,6 +4090,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
               (ist ? ' · <span class="istreak" title="' + plTage(ist) + ' in Folge gemacht">🔥 ' + plTage(ist) + '</span>' : '') + '</small>';
             return notesOn(c) ? noteBtn('citem', it.id, '', id, inner, it.n) : '<label for="' + esc(cid) + '" class="item-main" style="text-transform:none;letter-spacing:0;font-size:inherit;color:inherit;font-weight:400">' + inner + '</label>';
           })() +
+          (canP ? '<button type="button" class="del pen" data-act="item-pause" data-iid="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' pausieren" title="Pausieren">⏸</button>' : '') +
           '<button type="button" class="del pen" data-act="item-edit" data-iid="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' bearbeiten">✎</button>' +
           '<button type="button" class="del" data-act="citem-del" data-iid="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' ab diesem Tag entfernen">×</button></li>' +
           (notesOn(c) ? noteArea('citem', it.id, '', id, it.n) : '');
@@ -4049,6 +4098,12 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     } else {
       h += isHabit(c) ? emptyHtml('🌱', 'Heute keine Habits', 'Leg unten eine Gewohnheit an.') : emptyHtml('💪', 'Heute keine Übungen', 'Pause gehört auch dazu.');
     }
+    var pzl = c && isRoutine(c) ? (c.items || []).filter(function (it) { return itemOff(it, selected) && it.start <= selected && !(it.until && it.until < selected); }) : [];
+    if (pzl.length) h += '<details class="abo pz"' + (pzOpen ? ' open' : '') + '><summary>⏸ Pausiert (' + pzl.length + ')</summary><ul class="list">' + pzl.map(function (it) {
+      var since = it.p && selected >= it.p ? it.p : ((it.pz || []).filter(function (z) { return selected >= z[0] && selected <= z[1]; })[0] || [selected])[0];
+      return '<li><div class="item-main">' + esc(it.text) + '<small>pausiert seit ' + esc(shortDate(since)) + '</small></div>' +
+        (canP && it.p ? '<button type="button" class="btn ghost" style="height:36px" data-act="item-resume" data-iid="' + esc(it.id) + '"' + dis() + '>▶ Wieder aufnehmen</button>' : '') + '</li>';
+    }).join('') + '</ul></details>';
     h += '</div><form data-form="citem" class="row" novalidate>' +
       '<div class="field"><label for="ciText">' + (isHabit(c) ? 'Neues Habit' : 'Neue Übung') + '</label><input id="ciText" type="text" maxlength="120" autocomplete="off" placeholder="' + (isHabit(c) ? 'z. B. 2 Liter Wasser trinken' : 'z. B. Handgelenk dehnen 3×10') + '"' + dis() + '></div>' +
       '<div class="field" style="flex-basis:130px"><label for="ciRep">Wiederholen</label><select id="ciRep"' + dis() + '>' +
@@ -4196,6 +4251,17 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     if (s.min) p.push(s.min + ' min');
     return p.length ? '<small>' + esc(p.join(' · ')) + '</small>' : '';
   }
+  // Schnellauswahl: alle früher eingetragenen Übungen, die häufigsten zuerst, mit den Sätzen vom letzten Mal
+  function exLib() {
+    var m = {};
+    Object.keys(days).sort().forEach(function (k) { (days[k].sports || []).forEach(function (s) { (s.ex || []).forEach(function (x) {
+      var n = String(x.n || '').trim(); if (!n) return;
+      var e = m[n.toLowerCase()] || (m[n.toLowerCase()] = { c: 0 }); e.c++; e.k = k; e.n = n; e.r = getReps(x).slice();
+    }); }); });
+    return Object.keys(m).map(function (key) { return m[key]; }).filter(function (e) { var hd = EXHIDE[e.n.toLowerCase()]; return !hd || e.k > hd; })
+      .sort(function (a, b) { return b.c - a.c || (a.n.toLowerCase() < b.n.toLowerCase() ? -1 : 1); }).slice(0, 30);
+  }
+  function saveExHide() { try { localStorage.setItem('tagesbuch:exhide', JSON.stringify(EXHIDE)); } catch (e) {} touchSports(); }
   function getReps(x) {
     if (Array.isArray(x.reps) && x.reps.length) return x.reps;
     var n = Math.max(1, x.s || 3), r = x.r || 10, a = [];
@@ -4237,6 +4303,14 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
                 '<span class="setbtns"><button type="button" class="chip" data-act="set-add"' + at + dis() + '>+ Satz</button>' +
                 (reps.length > 1 ? '<button type="button" class="chip" data-act="set-del"' + at + dis() + '>− Satz</button>' : '') + '</span></div></div>';
             }).join('') +
+            (function () {
+              var have = {}; (s.ex || []).forEach(function (x) { have[String(x.n || '').trim().toLowerCase()] = 1; });
+              var lib = exLib().filter(function (e) { return !have[e.n.toLowerCase()]; });
+              return lib.length ? '<div class="chips exlib" aria-label="Gespeicherte Übungen">' + lib.map(function (e) {
+                return '<span class="chipg"><button type="button" class="chip" data-act="ex-pick" data-sid="' + esc(s.id) + '" data-v="' + esc(e.n) + '" title="' + esc(e.r.join(', ')) + '"' + dis() + '>+ ' + esc(e.n) + '</button>' +
+                  '<button type="button" class="chip chip-x" data-act="ex-hide" data-v="' + esc(e.n) + '" aria-label="' + esc(e.n) + ' aus der Auswahl entfernen"' + dis() + '>×</button></span>';
+              }).join('') + '</div>' : '';
+            })() +
             '<button type="button" class="btn ghost exadd" data-act="ex-add" data-sid="' + esc(s.id) + '"' + dis() + '>+ Übung</button></div>' +
             '<label for="spNoteIn">Notiz (optional)</label>' +
             '<textarea class="evnote autogrow" id="spNoteIn" data-id="' + esc(s.id) + '" style="min-height:70px" placeholder="Sonstiges zur Einheit"' + dis() + '>' + esc(s.note || '') + '</textarea></div>' : '');
@@ -5317,6 +5391,18 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     }
     if (act === 'task-cancel') { editTask = null; renderPanel(); return; }
     if (act === 'task-save') { saveTaskEdit(); return; }
+    if (act === 'ex-pick') {
+      var fp = findEx(b.dataset.sid), ep = exLib().filter(function (e) { return e.n === b.dataset.v; })[0]; if (!fp || !ep) return;
+      fp.s.ex.push({ id: uid(), n: ep.n, reps: ep.r.slice() }); commit(selected);
+      sportForce = true; renderPanel();
+      return;
+    }
+    if (act === 'ex-hide') {
+      var hk = b.dataset.v.toLowerCase(), hOld = EXHIDE[hk];
+      EXHIDE[hk] = todayKey; saveExHide(); sportForce = true; renderPanel();
+      undoable(b.dataset.v + ' aus der Auswahl entfernt', function () { if (hOld) EXHIDE[hk] = hOld; else delete EXHIDE[hk]; saveExHide(); sportForce = true; renderPanel(); });
+      return;
+    }
     if (act === 'ex-add') {
       var fa = findEx(b.dataset.sid); if (!fa) return;
       var nx = { id: uid(), n: '', reps: [10, 10, 10] };
@@ -5363,10 +5449,25 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       var prevItems = (et.items || []).slice();
       et.items = (et.items || []).map(function (it) {
         if (it.id !== b.dataset.iid) return it;
-        var o = { id: it.id, text: ntxt, rep: nrep, start: nfrom }; if (nto) o.until = nto; return o;
+        var o = Object.assign({}, it, { text: ntxt, rep: nrep, start: nfrom }); delete o.until; if (nto) o.until = nto; return o;
       });
       editItem = null; savePrefs(); renderPanel(); renderCal();
       undoable('Übung geändert', function () { var e2 = tabById(et.id); if (!e2) return; e2.items = prevItems; savePrefs(); renderPanel(); renderCal(); });
+      return;
+    }
+    if (act === 'item-pause' || act === 'item-resume') {
+      var pt = tabById(tab.slice(2)); if (!pt) return;
+      var pPrev = (pt.items || []).slice(), pIt = null;
+      pt.items = (pt.items || []).map(function (it) {
+        if (it.id !== b.dataset.iid) return it;
+        var o = Object.assign({}, it); pIt = o;
+        if (act === 'item-pause') o.p = todayKey; // ab heute, frühere Tage bleiben wie sie waren
+        else { if (o.p && o.p < todayKey) o.pz = (o.pz || []).concat([[o.p, addDays(todayKey, -1)]]).slice(-20); delete o.p; }
+        return o;
+      });
+      if (!pIt) return;
+      savePrefs(); renderPanel(); renderCal();
+      undoable(pIt.text + (act === 'item-pause' ? ' pausiert' : ' wieder aufgenommen'), function () { var p2 = tabById(pt.id); if (!p2) return; p2.items = pPrev; savePrefs(); renderPanel(); renderCal(); });
       return;
     }
     if (act === 'citem-del') {
@@ -6169,7 +6270,8 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     if (rtts > ltabs) { customTabs = normTabs(rt.v); meta.tabs = rtts; changed = true; }
     else if (ltabs > rtts) dirty = true;
     var rs = remote.sports || { t: 0 }, lsp = meta.sports || (customSports.length ? 1 : 0), rst = rs.t || 0;
-    if (rst > lsp) { customSports = normSports(rs.full ? rs.v : SPORTS.slice(0, 6).concat(rs.v || [])); meta.sports = rst; changed = true; }
+    if (rst > lsp) { customSports = normSports(rs.full ? rs.v : SPORTS.slice(0, 6).concat(rs.v || [])); meta.sports = rst; changed = true;
+      if (rs.xh && typeof rs.xh === 'object') { EXHIDE = rs.xh; try { localStorage.setItem('tagesbuch:exhide', JSON.stringify(EXHIDE)); } catch (e) {} } }
     else if (lsp > rst) dirty = true;
     var rg = remote.gcal || { t: 0 }, lg = meta.gcal || (gsel ? 1 : 0), rgt = rg.t || 0;
     if (rgt > lg && Array.isArray(rg.v)) {
@@ -6207,7 +6309,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     return { changed: changed, dirty: dirty };
   }
   function buildPayload() {
-    var out = { v: 1, days: {}, abos: {}, tabs: { t: meta.tabs || (customTabs.length ? 1 : 0), v: customTabs }, sports: { t: meta.sports || 1, v: customSports, full: true } };
+    var out = { v: 1, days: {}, abos: {}, tabs: { t: meta.tabs || (customTabs.length ? 1 : 0), v: customTabs }, sports: { t: meta.sports || 1, v: customSports, full: true, xh: EXHIDE } };
     if (gsel) out.gcal = { t: meta.gcal || 1, v: gsel };
     if (meta.taborder) out.taborder = { t: meta.taborder, v: tabOrder };
     if (meta.evgen) out.evgen = { t: meta.evgen, v: evGeneral };
