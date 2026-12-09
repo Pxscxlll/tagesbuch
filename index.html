@@ -457,6 +457,8 @@ body.fort .grid #dayCard { display: block; }
 .pz .list { margin-top: 8px; }
 .pz .item-main { color: var(--muted); }
 .exlib { margin: 6px 0 2px; }
+.gen-ck { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; align-self: flex-end; min-height: 44px; font-size: .9rem; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.gen-ck input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 @media (max-width: 600px) {
   .hbttl { left: 11px; top: 8px; } .hbttl b { font-size: .95rem; } .hbttl span { font-size: .72rem; }
   .hbsw { right: 7px; top: 7px; } .hbsw button { padding: 6px 8px; font-size: .75rem; }
@@ -803,7 +805,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 142</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 143</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -1510,7 +1512,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   function renderRing() {
     var el = document.getElementById('dayRings'); if (!el) return;
     // Nur, was an diesem Tag zu erledigen ist: Fristaufgaben erst ab ihrem Fristtag (oder wenn sie an diesem Tag erledigt wurden)
-    var td = vmode === 'day' && ready ? allTodos(selected, false).filter(function (x) { return !x.due || x.due <= selected || x.doneOn === selected; }) : [];
+    var td = vmode === 'day' && ready ? allTodos(selected, false).filter(function (x) { return x.g ? x.doneOn === selected : !x.due || x.due <= selected || x.doneOn === selected; }) : [];
     var G = [['task', 'Aufgaben', 'var(--k-tasks)'], ['physio', 'Physio', 'var(--k-physio)'], ['habits', 'Habits', 'var(--k-habits)'], ['other', 'Weitere', 'var(--accent)']], h = '', fin = [];
     function grp(x) { return x.kind === 'citem' ? (isPhysio(tabById(x.tid)) ? 'physio' : isHabit(tabById(x.tid)) ? 'habits' : 'other') : 'task'; }
     G.forEach(function (g) {
@@ -2257,10 +2259,10 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   }
   function normTodos(a) {
     return (Array.isArray(a) ? a : []).filter(function (t) {
-      return t && typeof t.id === 'string' && typeof t.x === 'string' && t.x && KRE.test(t.from || '') && (KRE.test(t.day || '') || KRE.test(t.due || ''));
+      return t && typeof t.id === 'string' && typeof t.x === 'string' && t.x && KRE.test(t.from || '') && (t.g === 1 || KRE.test(t.day || '') || KRE.test(t.due || ''));
     }).map(function (t) {
       var o = { id: t.id.slice(0, 20), x: t.x.slice(0, 140), from: t.from };
-      if (KRE.test(t.due || '')) o.due = t.due; else o.day = t.day;
+      if (KRE.test(t.due || '')) o.due = t.due; else if (KRE.test(t.day || '')) o.day = t.day; else o.g = 1;
       if (KRE.test(t.done || '')) o.done = t.done;
       if (typeof t.n === 'string' && t.n) o.n = t.n.slice(0, 5000);
       if (typeof t.fa === 'string' && t.fa) o.fa = t.fa.slice(0, 80);
@@ -2413,6 +2415,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   }
   function todosOn(c, k) {
     return todoList(c).filter(function (t) {
+      if (t.g) return k >= t.from && (!t.done || k <= t.done); // generell: jeden Tag, bis abgehakt
       if (t.day) return t.day === k;
       if (k < t.from) return false;
       if (t.done) return k <= t.done;
@@ -2846,11 +2849,12 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     if (uniEditTodo === t.id) {
       return '<li class="editing"><div class="panel" style="flex:1;gap:8px">' +
         '<div class="field"><label for="utEx">Aufgabe</label><input id="utEx" type="text" maxlength="140" autocomplete="off" value="' + esc(t.x) + '"' + dis() + '></div>' +
-        '<div class="row"><div class="field" style="flex:0 1 180px"><label for="utEd">Frist (leer = nur dieser Tag)</label><input id="utEd" type="date" value="' + esc(t.due || '') + '"' + dis() + '></div>' +
-        (uniTasksMode() && tab === 'tasks' ? '' : '<div class="field" style="flex:0 1 160px"><label for="utEday">Tag (ohne Frist)</label><input id="utEday" type="date" value="' + esc(t.day || selected) + '"' + dis() + '></div>') +
+        '<div class="row"><div class="field" style="flex:0 1 180px"><label for="utEd">Frist (leer = ' + (t.g ? 'generell' : 'nur dieser Tag') + ')</label><input id="utEd" type="date" value="' + esc(t.due || '') + '"' + dis() + '></div>' +
+        (uniTasksMode() && tab === 'tasks' || t.g ? '' : '<div class="field" style="flex:0 1 160px"><label for="utEday">Tag (ohne Frist)</label><input id="utEday" type="date" value="' + esc(t.day || selected) + '"' + dis() + '></div>') +
         (uniActive() ? fachSelect('utEfach', t.fa || '') : '') + '</div>' +
         '<div class="row"><button type="button" class="btn" data-act="uni-tsave" data-tid="' + esc(t.id) + '"' + dis() + '>Speichern</button>' +
         (t.due ? '<button type="button" class="btn ghost" data-act="uni-tnodue" data-tid="' + esc(t.id) + '"' + dis() + '>Frist entfernen</button>' : '') +
+        (t.g ? '' : '<button type="button" class="btn ghost" data-act="uni-tgen" data-tid="' + esc(t.id) + '"' + dis() + '>Auf generell stellen</button>') +
         '<button type="button" class="btn ghost" data-act="uni-tcancel">Abbrechen</button></div></div></li>';
     }
     var on = !!t.done, cid = 'ut_' + t.id, late = !on && t.due && t.due < selected;
@@ -2934,7 +2938,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   function fachItems(c) {
     var out = [];
     if (!c) (days[selected] || blank()).tasks.forEach(function (t) { out.push({ kind: 'task', t: t, fa: t.fa || '', done: !!t.done, due: null, today: true }); });
-    todosOn(c, selected).forEach(function (t) { out.push({ kind: 'uni', t: t, fa: t.fa || '', done: !!t.done, due: t.due || null, today: !t.due || t.due <= selected }); });
+    todosOn(c, selected).forEach(function (t) { out.push({ kind: 'uni', t: t, fa: t.fa || '', done: !!t.done, due: t.due || null, today: t.g ? t.done === selected : !t.due || t.due <= selected }); });
     return out;
   }
   function nbExists(key) {
@@ -3614,9 +3618,11 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       var fr = ts.filter(function (t) { return t.due; }), prow = pjListRows(selected);
       var frRows = pjMerge(fr.map(function (t) { return { d: t.due, done: !!t.done, h: todoRow(t) }; }), prow);
       var fh = frRows.length ? '<div class="field"><span class="label">Mit Frist</span><ul class="list">' + frRows.map(function (x) { return x.h; }).join('') + '</ul></div>' : '';
+      var gen = ts.filter(function (t) { return t.g; }), genT = gen.filter(function (t) { return t.done === selected; });
+      if (gen.length) fh += '<div class="field"><span class="label">Generell</span><ul class="list">' + gen.map(todoRow).join('') + '</ul></div>';
       renderTasks(true);
-      var dt0 = (days[selected] || blank()).tasks, utot = frRows.length + dt0.length;
-      var udone = frRows.filter(function (t) { return t.done; }).length + dt0.filter(function (t) { return t.done; }).length;
+      var dt0 = (days[selected] || blank()).tasks, utot = frRows.length + dt0.length + genT.length;
+      var udone = frRows.filter(function (t) { return t.done; }).length + genT.length + dt0.filter(function (t) { return t.done; }).length;
       if (utot) fh = progHead('Aufgaben', udone, utot, tabLabelOf('tasks')) + fh.replace('<span class="label">Mit Frist</span>', '<span class="label" style="margin-top:6px">Mit Frist</span>');
       var tf = elPanel.querySelector('form[data-form="task"]');
       if (tf) {
@@ -3625,7 +3631,8 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
         fd.innerHTML = '<label for="taskDue">Frist (optional)</label><input id="taskDue" type="date" min="' + selected + '"' + dis() + '>';
         if (fachList().length) tf.insertBefore(Object.assign(document.createElement('div'), { innerHTML: fachSelect('taskFach', '') }).firstChild, btn);
         tf.insertBefore(fd, btn);
-        tf.insertAdjacentHTML('afterend', '<p class="hint">Ohne Frist gilt die Aufgabe nur für diesen Tag. Mit Frist steht sie jeden Tag oben bei „Mit Frist“, bis du sie abhakst.</p>');
+        tf.insertBefore(Object.assign(document.createElement('label'), { className: 'gen-ck', innerHTML: '<input type="checkbox" id="taskGen"' + dis() + '> Generell' }), btn);
+        tf.insertAdjacentHTML('afterend', '<p class="hint">Ohne Frist gilt die Aufgabe nur für diesen Tag. Mit Frist oder „Generell“ (ohne Datum) steht sie jeden Tag da, bis du sie abhakst.</p>');
       }
       elPanel.insertAdjacentHTML('afterbegin', h + fh);
       return;
@@ -3633,15 +3640,18 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     // Projekt-Aufgaben stehen zwischen den Aufgaben mit Frist, danach die ohne Frist
     var crow = todoOnly ? [] : pjListRows(selected);
     var cRows = pjMerge(ts.filter(function (t) { return t.due; }).map(function (t) { return { d: t.due, done: !!t.done, h: todoRow(t) }; }), crow)
-      .concat(ts.filter(function (t) { return !t.due; }).map(function (t) { return { d: '', done: !!t.done, h: todoRow(t) }; }));
-    if (cRows.length) {
-      h += progHead('Aufgaben', cRows.filter(function (x) { return x.done; }).length, cRows.length, c.name) + '<ul class="list">' + cRows.map(function (x) { return x.h; }).join('') + '</ul>';
+      .concat(ts.filter(function (t) { return !t.due && !t.g; }).map(function (t) { return { d: '', done: !!t.done, h: todoRow(t) }; }));
+    var cGen = ts.filter(function (t) { return t.g; }), cHead = cRows.concat(cGen.filter(function (t) { return t.done === selected; }).map(function () { return { done: true }; }));
+    if (cRows.length || cGen.length) {
+      h += (cHead.length ? progHead('Aufgaben', cHead.filter(function (x) { return x.done; }).length, cHead.length, c.name) : '') + (cRows.length ? '<ul class="list">' + cRows.map(function (x) { return x.h; }).join('') + '</ul>' : '') +
+        (cGen.length ? '<div class="field"><span class="label" style="margin-top:6px">Generell</span><ul class="list">' + cGen.map(todoRow).join('') + '</ul></div>' : '');
     } else h += emptyHtml('✅', 'Keine Aufgaben', 'Genieß den freien Tag.');
     h += '<form data-form="unitodo" class="row" novalidate>' +
       '<div class="field"><label for="utX">Neue Aufgabe</label><input id="utX" type="text" maxlength="140" autocomplete="off" placeholder="' + (todoOnly ? 'z. B. Wäsche waschen' : 'z. B. Übungsblatt 3 TM') + '"' + dis() + '></div>' +
       '<div class="field" style="flex-basis:150px"><label for="utDue">Frist (optional)</label><input id="utDue" type="date" min="' + selected + '"' + dis() + '></div>' + (todoOnly ? '' : fachSelect('utFach', '')) +
+      '<label class="gen-ck"><input type="checkbox" id="utGen"' + dis() + '> Generell</label>' +
       '<button type="submit" class="btn"' + dis() + '>Hinzufügen</button></form>' +
-      '<p class="hint">Ohne Frist gilt die Aufgabe nur für diesen Tag. Mit Frist erscheint sie jeden Tag bis zur Frist, bis du sie abhakst.</p>';
+      '<p class="hint">Ohne Frist gilt die Aufgabe nur für diesen Tag. Mit Frist oder „Generell“ (ohne Datum) steht sie jeden Tag da, bis du sie abhakst.</p>';
     if (todoOnly) h += (delTabAsk
         ? '<p class="hint">Tab „' + esc(c.name) + '“ wirklich entfernen? Die Aufgaben bleiben gespeichert, sind aber nicht mehr sichtbar.</p><div class="row"><button type="button" class="btn" data-act="tab-del-yes">Ja, entfernen</button><button type="button" class="btn ghost" data-act="tab-del-no">Behalten</button></div>'
         : '<div class="row" style="margin-top:12px"><button type="button" class="btn ghost" data-act="tab-del-ask"' + dis() + '>Tab entfernen</button></div>');
@@ -4676,7 +4686,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   function allTodos(k, carry) {
     var out = [], d = days[k], tl = tabLabelOf('tasks');
     todosOn(null, k).forEach(function (t) {
-      out.push({ kind: 'uni', id: t.id, k: k, text: t.x, done: !!t.done, sub: t.due ? dueText(t, k) : '', late: !t.done && t.due && t.due < k, go: uniGo(), due: t.due || '', doneOn: t.done || '' });
+      out.push({ kind: 'uni', id: t.id, k: k, text: t.x, done: !!t.done, sub: t.due ? dueText(t, k) : '', late: !t.done && t.due && t.due < k, go: uniGo(), due: t.due || '', doneOn: t.done || '', g: !!t.g });
     });
     if (d) d.tasks.forEach(function (t) { out.push({ kind: 'task', id: t.id, k: k, text: t.text, done: !!t.done, sub: '', go: 'tasks' }); });
     if (carry) Object.keys(days).sort().forEach(function (dk) {
@@ -4684,7 +4694,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     });
     customTabs.forEach(function (c) {
       if (isTodoTab(c)) {
-        todosOn(c, k).forEach(function (t) { out.push({ kind: 'uni', id: t.id, k: k, text: t.x, done: !!t.done, sub: t.due ? dueText(t, k) : '', late: !t.done && t.due && t.due < k, go: 'c_' + c.id, due: t.due || '', doneOn: t.done || '' }); });
+        todosOn(c, k).forEach(function (t) { out.push({ kind: 'uni', id: t.id, k: k, text: t.x, done: !!t.done, sub: t.due ? dueText(t, k) : '', late: !t.done && t.due && t.due < k, go: 'c_' + c.id, due: t.due || '', doneOn: t.done || '', g: !!t.g }); });
         return;
       }
       if (isUni(c)) return;
@@ -5092,7 +5102,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
         var ux = $('#utX').value.trim().slice(0, 140), udue = $('#utDue').value;
         if (!ux) { $('#utX').placeholder = 'Bitte eintragen, was zu tun ist'; return; }
         var nt = { id: uid(), x: ux, from: selected };
-        if (udue && udue >= selected) nt.due = udue; else nt.day = selected;
+        if ($('#utGen') && $('#utGen').checked) nt.g = 1; else if (udue && udue >= selected) nt.due = udue; else nt.day = selected;
         if ($('#utFach') && $('#utFach').value) nt.fa = $('#utFach').value;
         if (tdc) { tdc.todos = todoList(tdc).concat([nt]); savePrefs(); renderPanel(); renderCal(); return; }
         UNI.todos = (UNI.todos || []).concat([nt]);
@@ -5176,8 +5186,9 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       var text = $('#taskIn').value.trim();
       if (!text) return;
       var tdue = $('#taskDue') ? $('#taskDue').value : '', tfach = $('#taskFach') ? $('#taskFach').value : '';
-      if (tdue && tdue >= selected) {
-        var ntd = { id: uid(), x: text.slice(0, 140), from: selected, due: tdue }; if (tfach) ntd.fa = tfach;
+      var tgen = $('#taskGen') && $('#taskGen').checked;
+      if (tgen || tdue && tdue >= selected) {
+        var ntd = { id: uid(), x: text.slice(0, 140), from: selected }; if (tgen) ntd.g = 1; else ntd.due = tdue; if (tfach) ntd.fa = tfach;
         UNI.todos = (UNI.todos || []).concat([ntd]);
         saveUni(); renderPanel(); renderCal();
         return;
@@ -5229,7 +5240,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       } else {
         var tkf = todoFind(tkid); if (!tkf) { tkEdit = null; renderPanel(); return; }
         tkf.t.x = tkx.slice(0, 140); tkArt(tkf.t);
-        if (KRE.test(tkdt)) { if (tkf.t.due) tkf.t.due = tkdt; else tkf.t.day = tkdt; }
+        if (KRE.test(tkdt) && !tkf.t.g) { if (tkf.t.due) tkf.t.due = tkdt; else tkf.t.day = tkdt; }
         todoSave(tkf.c);
       }
       tkEdit = null; refreshAfterEdit(true); return;
@@ -5355,9 +5366,18 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       if (!ex) { $('#utEx').placeholder = 'Bitte eintragen'; return; }
       et.x = ex;
       var efa = $('#utEfach'); if (efa) { if (efa.value) et.fa = efa.value; else delete et.fa; }
-      if (KRE.test(ed)) { et.due = ed; delete et.day; }
+      if (KRE.test(ed)) { et.due = ed; delete et.day; delete et.g; }
+      else if (et.g) {}
       else { uniDropDue(et, ($('#utEday') || {}).value); return; }
       uniEditTodo = null; todoSave(ef.c); renderPanel(); renderCal();
+      return;
+    }
+    if (act === 'uni-tgen') { // Frist bzw. Tag weg: steht unter „Generell“, bis sie abgehakt ist
+      var gf = todoFind(b.dataset.tid), gt = gf && gf.t; if (!gt) return;
+      var gx = $('#utEx') && $('#utEx').value.trim().slice(0, 140); if (gx) gt.x = gx;
+      var gfa = $('#utEfach'); if (gfa) { if (gfa.value) gt.fa = gfa.value; else delete gt.fa; }
+      delete gt.due; delete gt.day; gt.g = 1; if (gt.from > selected) gt.from = selected;
+      uniEditTodo = null; todoSave(gf.c); renderPanel(); renderCal();
       return;
     }
     if (act === 'uni-tnodue') {

@@ -41,7 +41,7 @@ Live unter https://pxscxlll.github.io/tagesbuch/ (GitHub Pages, Branch `main`).
 - **`UNI = {lessons, todos, exams, projects}`:**
   - Projects: `{id,name,note?,goal?, steps:[{id,x,d?,done? (Tag des Abhakens)}]}`, Schritte nach Datum sortiert (`pjSort`, ohne Datum ans Ende). Werden mit `uni` synchronisiert.
   - Lessons: `{id,s,a,r,f,t, d (1–7) | k (Datum), from?, until?, w?}`
-  - Todos: `{id,x,from, day | due, done?, n?}`
+  - Todos: `{id,x,from, day | due, done?, n?}` oder generell `g: 1` (ohne Tag und Frist)
   - Uni-Modus: `TABSET.uni` (der eingebaute Aufgaben-Tab heißt dann fest „Uni“, bei Pascal so). Früher wurde das über den Tab-Namen erkannt; ohne gespeichertes `TABSET` wird es aus `tabNames.tasks` übernommen.
 - **`IDEAS = [{id,x,n?,done?}]`:** Tab „Ideen“, eine Liste ohne Datum.
 - **Eigene Tabs:** `customTabs: [{id,name,items:[{id,text,rep,start,until?,n?}],kind?,inotes?,todos?}]` mit `kind` `uni`, `physio` oder `todo`. Physio hat keine Notizen pro Eintrag.
@@ -102,3 +102,4 @@ Live unter https://pxscxlll.github.io/tagesbuch/ (GitHub Pages, Branch `main`).
   - **Ton** (`setSnd`): an/aus, Lautstärke, Tonart (7 Töne in `SOUNDS`, Standard „Weiches Pling“, mit ▶/★ zum Probehören). Gespeichert nur pro Gerät in `localStorage` (`tagesbuch:snd`), nicht über Drive.
   - **Kalender** (`setCal`): die Kalender-Abos (früher eigener Knopf „Kalender“). `aboOpen` ist wahr, wenn die Karte offen und dieser Bereich aufgeklappt ist.
 - Aufgaben bearbeiten (✎): Tagesaufgaben lassen sich auf einen anderen Tag verschieben und im Uni-Tab mit Frist zur Fristaufgabe machen. Fristaufgaben haben „Frist entfernen“; im eingebauten Uni-Tab werden sie dann zur normalen Tagesaufgabe (`uniDropDue`).
+- **Generelle Aufgaben** (Uni und To-do, `todo.g = 1`, weder `day` noch `due`): stehen ab `from` jeden Tag unter „Generell“ (unter „Mit Frist“), bis sie abgehakt sind; erledigt nur bis zum Tag des Abhakens. Anlegen über das Häkchen „Generell“ (`taskGen`, `utGen`), aus einer Fristaufgabe über ✎ → „Auf generell stellen“ (`uni-tgen`); Frist eintragen macht sie wieder zur Fristaufgabe. Im Tagesring, in der Kopfzeile „x von y“ und bei „Für heute“ im Fach zählen sie nur am Tag des Abhakens. Im Fortschritt zählen sie wie jede Uni-Aufgabe.
