@@ -370,6 +370,13 @@ button.pj-pers { padding: 6px 12px; }
 .fnb { display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; margin-top: 8px; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: .86rem; }
 .fnb.open { flex-direction: column; align-items: stretch; }
 .fnb .ok { color: var(--accent); font-weight: 600; font-size: .82rem; }
+.fhead { display: flex; align-items: center; gap: 8px; }
+.fhead > .phead { flex: 1 1 auto; min-width: 0; }
+.fplus { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-2); color: var(--accent); font-size: 1.3rem; line-height: 1; padding: 0; display: grid; place-items: center; cursor: pointer; }
+.fplus:hover { background: var(--hover); }
+.fplus.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.fadd { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; margin-top: 8px; padding: 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.fadd > .field:first-child { flex: 1 1 200px; }
 .fdone { border: 0; background: transparent; color: var(--accent); font-weight: 600; font-size: .82rem; padding: 6px 0 0; }
 /* Lange Fachnamen und Texte dürfen umbrechen, die Karte darf nie breiter als der Bildschirm werden */
 .fachcard { min-width: 0; max-width: 100%; }
@@ -457,8 +464,6 @@ body.fort .grid #dayCard { display: block; }
 .pz .list { margin-top: 8px; }
 .pz .item-main { color: var(--muted); }
 .exlib { margin: 6px 0 2px; }
-.gen-ck { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; align-self: flex-end; min-height: 44px; font-size: .9rem; color: var(--muted); cursor: pointer; white-space: nowrap; }
-.gen-ck input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 @media (max-width: 600px) {
   .hbttl { left: 11px; top: 8px; } .hbttl b { font-size: .95rem; } .hbttl span { font-size: .72rem; }
   .hbsw { right: 7px; top: 7px; } .hbsw button { padding: 6px 8px; font-size: .75rem; }
@@ -805,7 +810,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 143</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 144</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -1346,7 +1351,28 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       delete c.lessons; delete c.todos;
     });
     if (moved) { saveUni(); savePrefs(); }
-    return moved;
+    // Seit Version 144: Aufgaben ohne Frist stehen jeden Tag da, bis sie abgehakt sind (generell). Offene Tagesaufgaben umstellen.
+    var gm = false, cm = false;
+    var toG = function (t) { if (t.day && !t.done) { t.from = t.day; delete t.day; t.g = 1; return true; } return false; };
+    UNI.todos = UNI.todos || [];
+    UNI.todos.forEach(function (t) { if (toG(t)) gm = true; });
+    customTabs.forEach(function (c) { if (isTodoTab(c)) (c.todos || []).forEach(function (t) { if (toG(t)) cm = true; }); });
+    if (uniTasksMode()) Object.keys(days).forEach(function (k) {
+      var d = days[k]; if (!KRE.test(k) || !d || !d.tasks || !d.tasks.some(function (t) { return !t.done; })) return;
+      d.tasks = d.tasks.filter(function (t) {
+        if (t.done) return true;
+        if (!UNI.todos.some(function (x) { return x.id === t.id; })) {
+          var o = { id: String(t.id).slice(0, 20), x: String(t.text || '').slice(0, 140) || 'Aufgabe', from: k, g: 1 };
+          ['n', 'fa', 'nb', 'nbl', 'vb'].forEach(function (p) { if (t[p]) o[p] = t[p]; });
+          UNI.todos.push(o);
+        }
+        return false;
+      });
+      commit(k); gm = true;
+    });
+    if (gm) saveUni();
+    if (cm) savePrefs();
+    return moved || gm || cm;
   }
   function saveTabNames() {
     try { localStorage.setItem('tagesbuch:tabnames', JSON.stringify(tabNames)); } catch (e) {}
@@ -1512,7 +1538,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   function renderRing() {
     var el = document.getElementById('dayRings'); if (!el) return;
     // Nur, was an diesem Tag zu erledigen ist: Fristaufgaben erst ab ihrem Fristtag (oder wenn sie an diesem Tag erledigt wurden)
-    var td = vmode === 'day' && ready ? allTodos(selected, false).filter(function (x) { return x.g ? x.doneOn === selected : !x.due || x.due <= selected || x.doneOn === selected; }) : [];
+    var td = vmode === 'day' && ready ? allTodos(selected, false).filter(function (x) { return x.g ? x.doneOn === selected || !x.done && selected === todayKey : !x.due || x.due <= selected || x.doneOn === selected; }) : [];
     var G = [['task', 'Aufgaben', 'var(--k-tasks)'], ['physio', 'Physio', 'var(--k-physio)'], ['habits', 'Habits', 'var(--k-habits)'], ['other', 'Weitere', 'var(--accent)']], h = '', fin = [];
     function grp(x) { return x.kind === 'citem' ? (isPhysio(tabById(x.tid)) ? 'physio' : isHabit(tabById(x.tid)) ? 'habits' : 'other') : 'task'; }
     G.forEach(function (g) {
@@ -2834,27 +2860,18 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   }, true);
   // Frist entfernen: im eingebauten Uni-Tab wird daraus eine normale Tagesaufgabe (sonst wäre sie dort unsichtbar),
   // in einem eigenen Uni-Tab eine Uni-Aufgabe für den gewählten Tag
-  function uniDropDue(et, day) {
-    var k = KRE.test(day || '') ? day : selected;
-    if (uniTasksMode() && tab === 'tasks') {
-      UNI.todos = UNI.todos.filter(function (x) { return x.id !== et.id; });
-      var nt = { id: et.id, text: et.x.slice(0, 200), done: !!et.done };
-      if (et.n) nt.n = et.n;
-      if (et.fa) nt.fa = et.fa; if (et.nb) nt.nb = et.nb; if (et.nbl) nt.nbl = et.nbl;
-      ensure(k).tasks.push(nt); commit(k);
-    } else { delete et.due; et.day = k; }
-    uniEditTodo = null; todoSave((todoFind(et.id) || {}).c); if (uniTasksMode() && tab === 'tasks') saveUni(); refreshAfterEdit(true);
+  function uniDropDue(et) { // seit Version 144: ohne Frist = generell (jeden Tag, bis abgehakt)
+    delete et.due; delete et.day; et.g = 1; if (et.from > selected) et.from = selected;
+    uniEditTodo = null; todoSave((todoFind(et.id) || {}).c); refreshAfterEdit(true);
   }
   function todoRow(t) {
     if (uniEditTodo === t.id) {
       return '<li class="editing"><div class="panel" style="flex:1;gap:8px">' +
         '<div class="field"><label for="utEx">Aufgabe</label><input id="utEx" type="text" maxlength="140" autocomplete="off" value="' + esc(t.x) + '"' + dis() + '></div>' +
-        '<div class="row"><div class="field" style="flex:0 1 180px"><label for="utEd">Frist (leer = ' + (t.g ? 'generell' : 'nur dieser Tag') + ')</label><input id="utEd" type="date" value="' + esc(t.due || '') + '"' + dis() + '></div>' +
-        (uniTasksMode() && tab === 'tasks' || t.g ? '' : '<div class="field" style="flex:0 1 160px"><label for="utEday">Tag (ohne Frist)</label><input id="utEday" type="date" value="' + esc(t.day || selected) + '"' + dis() + '></div>') +
+        '<div class="row"><div class="field" style="flex:0 1 180px"><label for="utEd">Frist (optional)</label><input id="utEd" type="date" value="' + esc(t.due || '') + '"' + dis() + '></div>' +
         (uniActive() ? fachSelect('utEfach', t.fa || '') : '') + '</div>' +
         '<div class="row"><button type="button" class="btn" data-act="uni-tsave" data-tid="' + esc(t.id) + '"' + dis() + '>Speichern</button>' +
         (t.due ? '<button type="button" class="btn ghost" data-act="uni-tnodue" data-tid="' + esc(t.id) + '"' + dis() + '>Frist entfernen</button>' : '') +
-        (t.g ? '' : '<button type="button" class="btn ghost" data-act="uni-tgen" data-tid="' + esc(t.id) + '"' + dis() + '>Auf generell stellen</button>') +
         '<button type="button" class="btn ghost" data-act="uni-tcancel">Abbrechen</button></div></div></li>';
     }
     var on = !!t.done, cid = 'ut_' + t.id, late = !on && t.due && t.due < selected;
@@ -2917,7 +2934,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     });
   }
   /* ---------- Uni → „Fach“: eine Karte pro Fach ---------- */
-  var fachShowDone = {}, fachExamEdit = null, fachNbOpen = null;
+  var fachShowDone = {}, fachExamEdit = null, fachNbOpen = null, fachAdd = null; // fachAdd: Fach mit offener „+“-Zeile ('' = ohne Fach)
   function keyAdd(k, n) { var d = parseKey(k); d.setDate(d.getDate() + n); return keyOf(d); }
   function daysTo(k) { return Math.round((parseKey(k) - parseKey(todayKey)) / 864e5); }
   function dayShort(k) { return WD_SHORT[dowOf(k) - 1] + ' ' + shortDate(k); }
@@ -2938,7 +2955,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   function fachItems(c) {
     var out = [];
     if (!c) (days[selected] || blank()).tasks.forEach(function (t) { out.push({ kind: 'task', t: t, fa: t.fa || '', done: !!t.done, due: null, today: true }); });
-    todosOn(c, selected).forEach(function (t) { out.push({ kind: 'uni', t: t, fa: t.fa || '', done: !!t.done, due: t.due || null, today: t.g ? t.done === selected : !t.due || t.due <= selected }); });
+    todosOn(c, selected).forEach(function (t) { out.push({ kind: 'uni', t: t, fa: t.fa || '', done: !!t.done, due: t.due || null, today: t.g ? t.done === selected || !t.done && selected === todayKey : !t.due || t.due <= selected }); });
     return out;
   }
   function nbExists(key) {
@@ -2958,9 +2975,15 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     var f = g.f, name = f || 'Ohne Fach', col = f ? fachColor(f) : 'var(--muted)';
     var total = g.its.length, done = total - g.open.length;
     var tod = g.its.filter(function (x) { return x.today; }), tdone = tod.filter(function (x) { return x.done; }).length, tfull = tod.length > 0 && tdone === tod.length;
-    var h = '<div class="field allgrp fachcard" style="--accent:' + col + ';--accent-ink:var(--k-ink)">' +
+    var addOn = fachAdd === f;
+    var h = '<div class="field allgrp fachcard" style="--accent:' + col + ';--accent-ink:var(--k-ink)"><div class="fhead">' +
       (total ? progHead(name, done, total, name, 'fach:' + name, '').replace('class="phead allgrp-h"', 'class="phead allgrp-h" data-tfull="' + (tfull ? 1 : 0) + '"')
         : '<div class="phead allgrp-h" data-full="0" data-tfull="0" data-name="' + esc(name) + '" data-grp="fach:' + esc(name) + '"><span class="label">' + esc(name) + '</span><span class="allgrp-n">keine offenen Aufgaben</span></div>');
+    h += '<button type="button" class="fplus' + (addOn ? ' on' : '') + '" data-act="fach-add" data-fach="' + esc(f) + '" aria-label="' + (addOn ? 'Schließen' : 'Aufgabe zu ' + esc(name) + ' hinzufügen') + '"' + dis() + '>' + (addOn ? '×' : '+') + '</button></div>';
+    if (addOn) h += '<form data-form="fachadd" data-fach="' + esc(f) + '" class="fadd" novalidate>' +
+      '<div class="field"><label for="faX">Neue Aufgabe' + (f ? ' für ' + esc(f) : '') + '</label><input id="faX" type="text" maxlength="140" autocomplete="off" placeholder="z. B. Übungsblatt 5"' + dis() + '></div>' +
+      '<div class="field" style="flex:0 1 150px"><label for="faDue">Frist (optional)</label><input id="faDue" type="date" min="' + selected + '"' + dis() + '></div>' +
+      '<button type="submit" class="btn"' + dis() + '>Anlegen</button></form>';
     var info = '';
     if (f) { var nl = nextLessonOf(f); info += '<span>📅 Nächste Veranstaltung</span><span>' + (nl ? esc(dayShort(nl.k) + ', ' + nl.l.f + (nl.l.a ? ' · ' + nl.l.a : '')) : '–') + '</span>'; }
     var nd = g.open.filter(function (x) { return x.due; }).sort(function (a, b) { return a.due < b.due ? -1 : 1; })[0];
@@ -3006,12 +3029,13 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       var its = items.filter(function (it) { return it.fa === f; }), open = its.filter(function (x) { return !x.done; });
       var urg = open.reduce(function (m, x) { var d = x.due || selected; return d < m ? d : m; }, '9999-99-99');
       return { f: f, its: its, open: open, urg: urg };
-    }).filter(function (g) { return g.f ? (g.its.length || fl.indexOf(g.f) >= 0) : g.its.length; });
+    }).filter(function (g) { return g.f ? (g.its.length || fl.indexOf(g.f) >= 0) : g.its.length || fl.length; });
     groups.sort(function (a, b) { return a.urg < b.urg ? -1 : a.urg > b.urg ? 1 : (a.f || '￿').localeCompare(b.f || '￿', 'de'); });
     var h = '';
     if (!fl.length) h += '<p class="hint" style="margin-bottom:10px">Die Fächer entstehen aus deinem Stundenplan. Trag unter „Stundenplan“ deine Veranstaltungen ein.</p>';
     h += groups.length ? groups.map(fachCard).join('') : emptyHtml('🎓', 'Noch keine Aufgaben', 'Leg unten eine Aufgabe an und wähl ihr Fach.');
-    // Neue Aufgabe direkt mit Fach
+    // Neue Aufgabe: über „+“ an der Fach-Karte; das Formular unten nur, solange es noch keine Fächer gibt
+    if (fl.length) return h;
     h += c
       ? '<form data-form="unitodo" class="row" novalidate style="margin-top:14px"><div class="field"><label for="utX">Neue Aufgabe</label><input id="utX" type="text" maxlength="140" autocomplete="off" placeholder="z. B. Übungsblatt 4"' + dis() + '></div>' +
         '<div class="field" style="flex-basis:150px"><label for="utDue">Frist (optional)</label><input id="utDue" type="date" min="' + selected + '"' + dis() + '></div>' + fachSelect('utFach', '') +
@@ -3618,11 +3642,11 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       var fr = ts.filter(function (t) { return t.due; }), prow = pjListRows(selected);
       var frRows = pjMerge(fr.map(function (t) { return { d: t.due, done: !!t.done, h: todoRow(t) }; }), prow);
       var fh = frRows.length ? '<div class="field"><span class="label">Mit Frist</span><ul class="list">' + frRows.map(function (x) { return x.h; }).join('') + '</ul></div>' : '';
-      var gen = ts.filter(function (t) { return t.g; }), genT = gen.filter(function (t) { return t.done === selected; });
-      if (gen.length) fh += '<div class="field"><span class="label">Generell</span><ul class="list">' + gen.map(todoRow).join('') + '</ul></div>';
-      renderTasks(true);
+      var gen = ts.filter(function (t) { return t.g; }), genT = gen.filter(function (t) { return t.done === selected || !t.done && selected === todayKey; }); // ohne Frist: heute alle offenen, sonst nur am Tag des Abhakens
+      if (gen.length) fh += '<div class="field"><span class="label">Ohne Frist</span><ul class="list">' + gen.map(todoRow).join('') + '</ul></div>';
+      renderTasks(fh || (days[selected] || blank()).tasks.length ? true : 'empty');
       var dt0 = (days[selected] || blank()).tasks, utot = frRows.length + dt0.length + genT.length;
-      var udone = frRows.filter(function (t) { return t.done; }).length + genT.length + dt0.filter(function (t) { return t.done; }).length;
+      var udone = frRows.filter(function (t) { return t.done; }).length + genT.filter(function (t) { return t.done; }).length + dt0.filter(function (t) { return t.done; }).length;
       if (utot) fh = progHead('Aufgaben', udone, utot, tabLabelOf('tasks')) + fh.replace('<span class="label">Mit Frist</span>', '<span class="label" style="margin-top:6px">Mit Frist</span>');
       var tf = elPanel.querySelector('form[data-form="task"]');
       if (tf) {
@@ -3631,8 +3655,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
         fd.innerHTML = '<label for="taskDue">Frist (optional)</label><input id="taskDue" type="date" min="' + selected + '"' + dis() + '>';
         if (fachList().length) tf.insertBefore(Object.assign(document.createElement('div'), { innerHTML: fachSelect('taskFach', '') }).firstChild, btn);
         tf.insertBefore(fd, btn);
-        tf.insertBefore(Object.assign(document.createElement('label'), { className: 'gen-ck', innerHTML: '<input type="checkbox" id="taskGen"' + dis() + '> Generell' }), btn);
-        tf.insertAdjacentHTML('afterend', '<p class="hint">Ohne Frist gilt die Aufgabe nur für diesen Tag. Mit Frist oder „Generell“ (ohne Datum) steht sie jeden Tag da, bis du sie abhakst.</p>');
+        tf.insertAdjacentHTML('afterend', '<p class="hint">Ohne Frist steht die Aufgabe jeden Tag da, bis du sie abhakst.</p>');
       }
       elPanel.insertAdjacentHTML('afterbegin', h + fh);
       return;
@@ -3641,17 +3664,16 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     var crow = todoOnly ? [] : pjListRows(selected);
     var cRows = pjMerge(ts.filter(function (t) { return t.due; }).map(function (t) { return { d: t.due, done: !!t.done, h: todoRow(t) }; }), crow)
       .concat(ts.filter(function (t) { return !t.due && !t.g; }).map(function (t) { return { d: '', done: !!t.done, h: todoRow(t) }; }));
-    var cGen = ts.filter(function (t) { return t.g; }), cHead = cRows.concat(cGen.filter(function (t) { return t.done === selected; }).map(function () { return { done: true }; }));
+    var cGen = ts.filter(function (t) { return t.g; }), cHead = cRows.concat(cGen.filter(function (t) { return t.done === selected || !t.done && selected === todayKey; }).map(function (t) { return { done: !!t.done }; }));
     if (cRows.length || cGen.length) {
       h += (cHead.length ? progHead('Aufgaben', cHead.filter(function (x) { return x.done; }).length, cHead.length, c.name) : '') + (cRows.length ? '<ul class="list">' + cRows.map(function (x) { return x.h; }).join('') + '</ul>' : '') +
-        (cGen.length ? '<div class="field"><span class="label" style="margin-top:6px">Generell</span><ul class="list">' + cGen.map(todoRow).join('') + '</ul></div>' : '');
+        (cGen.length ? '<div class="field"><span class="label" style="margin-top:6px">Ohne Frist</span><ul class="list">' + cGen.map(todoRow).join('') + '</ul></div>' : '');
     } else h += emptyHtml('✅', 'Keine Aufgaben', 'Genieß den freien Tag.');
     h += '<form data-form="unitodo" class="row" novalidate>' +
       '<div class="field"><label for="utX">Neue Aufgabe</label><input id="utX" type="text" maxlength="140" autocomplete="off" placeholder="' + (todoOnly ? 'z. B. Wäsche waschen' : 'z. B. Übungsblatt 3 TM') + '"' + dis() + '></div>' +
       '<div class="field" style="flex-basis:150px"><label for="utDue">Frist (optional)</label><input id="utDue" type="date" min="' + selected + '"' + dis() + '></div>' + (todoOnly ? '' : fachSelect('utFach', '')) +
-      '<label class="gen-ck"><input type="checkbox" id="utGen"' + dis() + '> Generell</label>' +
       '<button type="submit" class="btn"' + dis() + '>Hinzufügen</button></form>' +
-      '<p class="hint">Ohne Frist gilt die Aufgabe nur für diesen Tag. Mit Frist oder „Generell“ (ohne Datum) steht sie jeden Tag da, bis du sie abhakst.</p>';
+      '<p class="hint">Ohne Frist steht die Aufgabe jeden Tag da, bis du sie abhakst.</p>';
     if (todoOnly) h += (delTabAsk
         ? '<p class="hint">Tab „' + esc(c.name) + '“ wirklich entfernen? Die Aufgaben bleiben gespeichert, sind aber nicht mehr sichtbar.</p><div class="row"><button type="button" class="btn" data-act="tab-del-yes">Ja, entfernen</button><button type="button" class="btn ghost" data-act="tab-del-no">Behalten</button></div>'
         : '<div class="row" style="margin-top:12px"><button type="button" class="btn ghost" data-act="tab-del-ask"' + dis() + '>Tab entfernen</button></div>');
@@ -4454,7 +4476,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       '<button type="submit" class="btn"' + dis() + '>Hinzufügen</button></form>';
     if (d.tasks.length) {
       h += '<ul class="list">' + d.tasks.map(dayTaskRow).join('') + '</ul>';
-    } else {
+    } else if (noHead !== true) {
       h += emptyHtml('✅', 'Keine Aufgaben', 'Genieß den freien Tag.');
     }
     if (selected === todayKey) {
@@ -5084,14 +5106,20 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       IDEAS.unshift({ id: uid(), x: iv }); saveIdeas(); renderPanel();
       return;
     }
+    if (f === 'fachadd') { // „+“ an der Fach-Karte: ohne Frist generell (jeden Tag, bis abgehakt)
+      var fax = (($('#faX') || {}).value || '').trim().slice(0, 140), fad = ($('#faDue') || {}).value || '', faf = e.target.dataset.fach || '';
+      if (!fax) { $('#faX').placeholder = 'Bitte eintragen, was zu tun ist'; return; }
+      var fao = { id: uid(), x: fax, from: selected }; if (KRE.test(fad) && fad >= selected) fao.due = fad; else fao.g = 1; if (faf) fao.fa = faf;
+      UNI.todos = (UNI.todos || []).concat([fao]); saveUni(); renderPanel(); renderCal();
+      return;
+    }
     if (f === 'termtask') {
       var tl = termModal && lessonById(termModal.lid); if (!tl) return;
       var tx = $('#tmX').value.trim().slice(0, 140); if (!tx) { $('#tmX').placeholder = 'Bitte eintragen, was zu tun ist'; return; }
       var tkind = $('#tmK').value, tdv = $('#tmD').value, dueK = KRE.test(tdv) ? tdv : termModal.k, tbase = { nbl: termKey(tl, termModal.k) }; if (lessonFach(tl)) tbase.fa = lessonFach(tl);
       if (tkind === 'nb') tbase.nb = (tl.a || 'Vorlesung').slice(0, 30); else if (tkind === 'vb') tbase.vb = 'Vorbereiten';
       if (dueK > todayKey) { UNI.todos = (UNI.todos || []).concat([Object.assign({ id: uid(), x: tx, from: todayKey, due: dueK }, tbase)]); saveUni(); }
-      else if (uniTasksMode() && tab === 'tasks') { ensure(dueK).tasks.push(Object.assign({ id: uid(), text: tx.slice(0, 200), done: false }, tbase)); commit(dueK); }
-      else { UNI.todos = (UNI.todos || []).concat([Object.assign({ id: uid(), x: tx, from: dueK, day: dueK }, tbase)]); saveUni(); }
+      else { UNI.todos = (UNI.todos || []).concat([Object.assign({ id: uid(), x: tx, from: dueK, due: dueK }, tbase)]); saveUni(); }
       refreshAfterEdit(true);
       return;
     }
@@ -5102,7 +5130,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
         var ux = $('#utX').value.trim().slice(0, 140), udue = $('#utDue').value;
         if (!ux) { $('#utX').placeholder = 'Bitte eintragen, was zu tun ist'; return; }
         var nt = { id: uid(), x: ux, from: selected };
-        if ($('#utGen') && $('#utGen').checked) nt.g = 1; else if (udue && udue >= selected) nt.due = udue; else nt.day = selected;
+        if (udue && udue >= selected) nt.due = udue; else nt.g = 1;
         if ($('#utFach') && $('#utFach').value) nt.fa = $('#utFach').value;
         if (tdc) { tdc.todos = todoList(tdc).concat([nt]); savePrefs(); renderPanel(); renderCal(); return; }
         UNI.todos = (UNI.todos || []).concat([nt]);
@@ -5186,9 +5214,9 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       var text = $('#taskIn').value.trim();
       if (!text) return;
       var tdue = $('#taskDue') ? $('#taskDue').value : '', tfach = $('#taskFach') ? $('#taskFach').value : '';
-      var tgen = $('#taskGen') && $('#taskGen').checked;
+      var tgen = uniTasksMode(); // ohne Frist: generell (jeden Tag, bis abgehakt)
       if (tgen || tdue && tdue >= selected) {
-        var ntd = { id: uid(), x: text.slice(0, 140), from: selected }; if (tgen) ntd.g = 1; else ntd.due = tdue; if (tfach) ntd.fa = tfach;
+        var ntd = { id: uid(), x: text.slice(0, 140), from: selected }; if (tdue && tdue >= selected) ntd.due = tdue; else ntd.g = 1; if (tfach) ntd.fa = tfach;
         UNI.todos = (UNI.todos || []).concat([ntd]);
         saveUni(); renderPanel(); renderCal();
         return;
@@ -5307,6 +5335,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       fachExamEdit = null; saveUni(); renderPanel();
       return;
     }
+    if (act === 'fach-add') { fachAdd = fachAdd === b.dataset.fach ? null : b.dataset.fach; renderPanel(); return; }
     if (act === 'fach-nb') { fachNbOpen = b.dataset.key; renderPanel(); return; }
     if (act === 'fach-nb-no') { fachNbOpen = null; renderPanel(); return; }
     if (act === 'fach-nb-save') {
@@ -5314,16 +5343,10 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       var nbArt = nbl0.a || 'Vorlesung', nbTxt = (($('#fachNbText') || {}).value || '').trim().slice(0, 140);
       var nbDue = ($('#fachNbDue') || {}).value || '', nbKey = nbl0.id + '@' + selected, nbFa = lessonFach(nbl0);
       var nbX = nbTxt || nbArt + ' nachbereiten';
-      if (KRE.test(nbDue) && nbDue > selected || !(uniTasksMode() && tab === 'tasks')) {
-        var nbo = { id: uid(), x: nbX, from: selected, fa: nbFa, nbl: nbKey };
-        if (KRE.test(nbDue) && nbDue > selected) nbo.due = nbDue; else nbo.day = selected;
-        if (nbTxt) nbo.nb = nbArt;
-        UNI.todos = (UNI.todos || []).concat([nbo]); saveUni();
-      } else {
-        var nbt = { id: uid(), text: nbX.slice(0, 200), done: false, fa: nbFa, nbl: nbKey };
-        if (nbTxt) nbt.nb = nbArt;
-        ensure(selected).tasks.push(nbt); commit(selected);
-      }
+      var nbo = { id: uid(), x: nbX, from: selected, fa: nbFa, nbl: nbKey };
+      if (KRE.test(nbDue) && nbDue > selected) nbo.due = nbDue; else nbo.g = 1;
+      if (nbTxt) nbo.nb = nbArt;
+      UNI.todos = (UNI.todos || []).concat([nbo]); saveUni();
       fachNbOpen = null; refreshAfterEdit(true);
       return;
     }
