@@ -811,7 +811,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 146</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 147</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -5117,6 +5117,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       IDEAS.unshift({ id: uid(), x: iv }); saveIdeas(); renderPanel();
       return;
     }
+    if (f === 'rcword') { rcFind($('#rcQ').value.trim()); return; }
     if (f === 'fachadd') { // „+“ an der Fach-Karte: ohne Frist generell (jeden Tag, bis abgehakt)
       var fax = (($('#faX') || {}).value || '').trim().slice(0, 140), fad = ($('#faDue') || {}).value || '', faf = e.target.dataset.fach || '';
       if (!fax) { $('#faX').placeholder = 'Bitte eintragen, was zu tun ist'; return; }
@@ -5458,6 +5459,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     if (act === 'rem-cancel') { remOpen = false; remMsg = null; renderPanel(); return; }
     if (act === 'bk-load') { bkLoad(); return; }
     if (act === 'rc-go') { rcSearch(); return; }
+    if (act === 'rc-w') { rcFind(b.dataset.w); return; }
     if (act === 'rc-no') { rcState = null; renderRc(); return; }
     if (act === 'rc-add') { rcAdd(); return; }
     if (act === 'acct-out') { logoutArm = true; renderAcct(); return; }
@@ -6441,7 +6443,12 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     function td(t, tid) { out.push({ key: 't:' + t.id, g: tid ? 'To-do' : 'Uni-Aufgaben', x: t.x, sub: [t.fa, t.due ? 'Frist ' + shortDate(t.due) : ''].filter(Boolean).join(' · '), d: t, done: !!t.done, tab: tid }); }
     u.todos.forEach(function (t) { td(t, ''); });
     u.lessons.forEach(function (l) { out.push({ key: 'l:' + l.id, g: 'Stundenplan', x: l.s, sub: (l.d ? WD_SHORT[l.d - 1] : shortDate(l.k)) + ' ' + l.f + (l.a ? ' · ' + l.a : ''), d: l }); });
-    u.projects.forEach(function (p) { out.push({ key: 'p:' + p.id, g: 'Projekte', x: p.name, sub: p.steps.length + ' Aufgaben', d: p }); });
+    u.projects.forEach(function (p) { out.push({ key: 'p:' + p.id, g: 'Projekte', x: p.name, sub: p.steps.length + ' Aufgaben', d: p });
+      p.steps.forEach(function (x) { out.push({ key: 's:' + x.id, g: 'Projekt-Aufgaben', x: x.x, sub: '📁 ' + p.name + (x.d ? ' · Frist ' + shortDate(x.d) : ''), d: x, done: !!x.done, pid: p.id, ms0: pjMsOf(p, x) }); });
+      p.list.forEach(function (x) { out.push({ key: 'q:' + x.id, g: 'Projekt-Aufgaben', x: x.x, sub: '📁 ' + p.name + ' · Liste', d: x, done: !!x.done, pid: p.id }); });
+    });
+    // Notizen nur zum Anzeigen in der Wortsuche
+    Object.keys(u.notes).forEach(function (k) { var l = u.lessons.filter(function (x) { return x.id === k.split('@')[0]; })[0]; out.push({ key: 'n:' + k, g: 'Notizen', x: u.notes[k].slice(0, 300), sub: (l ? l.s + ' · ' : '') + shortDate(k.split('@')[1] || todayKey), note: 1 }); });
     Object.keys(u.exams).forEach(function (f) { out.push({ key: 'e:' + f, g: 'Klausuren', x: f, sub: shortDate(u.exams[f]), d: u.exams[f], f: f }); });
     normIdeas(snap.ideas).forEach(function (i) { out.push({ key: 'i:' + i.id, g: 'Ideen', x: i.x, sub: '', d: i, done: !!i.done }); });
     tz.forEach(function (c) {
@@ -6458,6 +6465,8 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
         if (t.done) o.done = k;
         td(o, '');
       });
+      if (d.note.trim()) out.push({ key: 'n:tag' + k, g: 'Notizen', x: d.note.slice(0, 300), sub: 'Notiz vom ' + shortDate(k), note: 1 });
+      Object.keys(d.evnotes).forEach(function (e) { out.push({ key: 'n:' + k + e, g: 'Notizen', x: String(d.evnotes[e]).slice(0, 300), sub: 'Termin-Notiz vom ' + shortDate(k), note: 1 }); });
       Object.keys(d.checks).forEach(function (tid) { out.push({ key: 'c:' + k + ':' + tid, g: 'Häkchen', k: k, tab: tid, ids: Object.keys(d.checks[tid]) }); });
     });
     return out;
@@ -6486,26 +6495,58 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
         }
         if (seen[i.key]) return; seen[i.key] = i; // neuester Stand, in dem es den Eintrag gab
         if (now[i.key] || i.done || PROG[(i.d || {}).id] || txt[i.g + '|' + i.x + '|' + ((i.d || {}).fa || '')]) return;
-        if (i.tab && !tabById(i.tab)) return;
+        if (i.tab && !tabById(i.tab) || i.note) return;
+        if (i.pid && !pjList().some(function (p) { return p.id === i.pid; })) return; // das ganze Projekt fehlt und steht schon in der Liste
         i.ms = sn.ms; list.push(i);
       });
     });
     return list;
   }
+  // Wortsuche über alle Stände, auch Erledigtes und noch Vorhandenes (i.st sagt, was jetzt damit ist)
+  function rcNorm(x) { return String(x || '').toLowerCase().replace(/[^a-z0-9äöüß]/g, ''); }
+  function rcWord(snaps, q) {
+    var ws = q.split(',').map(rcNorm).filter(Boolean), now = {}, seen = {}, list = [];
+    if (!ws.length) return list;
+    var hit = function (i) { var h = rcNorm([i.x, i.sub, (i.d || {}).fa, (i.d || {}).s, (i.d || {}).n].join(' ')); return ws.some(function (w) { return h.indexOf(w) >= 0; }); };
+    var cur = { ms: Date.now(), p: rcPlain(JSON.parse(JSON.stringify(buildPayload()))) };
+    rcItems(cur.p).forEach(function (i) { now[i.key] = i; });
+    [cur].concat(snaps).forEach(function (sn) {
+      var its; try { its = rcItems(sn.p); } catch (e) { return; }
+      its.forEach(function (i) {
+        if (i.key.charAt(0) === 'c' || seen[i.key] || !hit(i)) return;
+        seen[i.key] = 1; i.ms = sn.ms; var n = now[i.key];
+        if (n) { i.st = n.done ? 'als erledigt gespeichert' + (KRE.test(n.d.done || '') ? ' am ' + shortDate(n.d.done) : '') : 'noch da'; i.re = !!n.done && /^[tsq]/.test(i.key); i.no = !i.re; }
+        else { i.st = 'fehlt' + (i.done ? ', war erledigt' : ''); i.no = !!i.note || i.tab && !tabById(i.tab) || i.pid && !pjList().some(function (p) { return p.id === i.pid; }); if (i.no && i.pid) i.st += ' (mit dem ganzen Projekt)'; }
+        list.push(i);
+      });
+    });
+    var rank = function (i) { return /^fehlt/.test(i.st) ? 0 : i.re ? 1 : 2; };
+    return list.sort(function (a, b) { return rank(a) - rank(b); }).slice(0, 300);
+  }
+  function rcFind(q) {
+    if (!rcState || !rcState.snaps) return;
+    rcState.q = q; rcState.list = q ? rcWord(rcState.snaps, q) : rcState.list0;
+    var f = rcState.list.filter(function (i) { return /^fehlt/.test(i.st || ''); }).length;
+    rcState.msg = !q ? rcState.msg0 : rcState.list.length ? '„' + q + '“: ' + rcState.list.length + ' Treffer, davon ' + f + ' jetzt nicht mehr da.' : '„' + q + '“ kommt in keinem gefundenen Stand vor. Probier eine andere Schreibweise.';
+    renderRc();
+  }
   function rcHtml() {
     if (!rcState) return '<button type="button" class="btn ghost" data-act="rc-go">Verlorene Einträge suchen</button>';
     if (rcState.busy) return '<p class="hint" role="status">' + esc(rcState.busy) + '</p>';
     if (rcState.err) return '<p class="err" role="status">' + esc(rcState.err) + '</p><button type="button" class="btn ghost" data-act="rc-go">Nochmal suchen</button>';
-    var h = '<p class="hint" role="status">' + esc(rcState.msg) + '</p>';
+    var h = '<p class="hint">' + esc(rcState.info) + '</p>' +
+      '<form data-form="rcword" class="row" novalidate><div class="field"><label for="rcQ">Nach einem Wort suchen</label><input id="rcQ" type="text" maxlength="60" autocomplete="off" placeholder="z. B. CAD" value="' + esc(rcState.q || '') + '"></div><button type="submit" class="btn">Suchen</button></form>' +
+      (rcState.fa.length ? '<div class="row" style="gap:6px;margin-top:8px">' + rcState.fa.map(function (f) { return '<button type="button" class="mini' + (rcState.q === f ? ' on' : '') + '" data-act="rc-w" data-w="' + esc(f) + '">' + esc(f) + '</button>'; }).join('') + (rcState.q ? '<button type="button" class="mini" data-act="rc-w" data-w="">× alle</button>' : '') + '</div>' : '') +
+      '<p class="hint" role="status" style="margin-top:10px">' + esc(rcState.msg) + '</p>';
     if (!rcState.list.length) return h + '<button type="button" class="btn ghost" data-act="rc-go">Nochmal suchen</button>';
     var gs = {}; rcState.list.forEach(function (i, n) { (gs[i.g] = gs[i.g] || []).push([i, n]); });
     Object.keys(gs).forEach(function (g) {
       h += '<span class="label" style="display:block;margin-top:12px">' + esc(g) + '</span><ul class="list">' + gs[g].map(function (x) {
         var i = x[0], d = new Date(i.ms);
-        return '<li><input type="checkbox" data-rc="' + x[1] + '" id="rc' + x[1] + '"><label class="item-main" for="rc' + x[1] + '">' + esc(i.x) + '<small>' + (i.sub ? esc(i.sub) + ' · ' : '') + 'zuletzt da: ' + esc(shortDate(keyOf(d)) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())) + '</small></label></li>';
+        return '<li>' + (i.no ? '' : '<input type="checkbox" data-rc="' + x[1] + '" id="rc' + x[1] + '">') + '<label class="item-main" for="rc' + x[1] + '">' + esc(i.x) + '<small>' + (i.sub ? esc(i.sub) + ' · ' : '') + (i.st ? '<b' + (/^fehlt/.test(i.st) ? ' class="late"' : '') + '>' + esc(i.st) + '</b> · ' : '') + (/^(noch|als)/.test(i.st || '') ? 'gefunden: ' : 'zuletzt da: ') + esc(shortDate(keyOf(d)) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())) + '</small></label></li>';
       }).join('') + '</ul>';
     });
-    return h + '<div class="row" style="margin-top:10px"><button type="button" class="btn" data-act="rc-add">Ausgewählte zurückholen</button><button type="button" class="btn ghost" data-act="rc-no">Schließen</button></div>';
+    return h + '<div class="row" style="margin-top:10px">' + (rcState.list.some(function (i) { return !i.no; }) ? '<button type="button" class="btn" data-act="rc-add">Ausgewählte zurückholen</button>' : '') + '<button type="button" class="btn ghost" data-act="rc-no">Schließen</button></div>';
   }
   function renderRc() { var b = document.getElementById('rcBox'); if (b) b.innerHTML = rcHtml(); }
   function rcSearch() {
@@ -6533,8 +6574,11 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       try { var l0 = JSON.parse(localStorage.getItem('tagesbuch:rettung') || 'null'); if (l0) { snaps.push({ ms: l0.t, p: l0 }); dev = 1; } } catch (e) {}
       snaps.sort(function (a, b) { return b.ms - a.ms; });
       var list = rcDiff(snaps);
-      rcState = { list: list, msg: 'Durchsucht: ' + nRev + (nRev === 1 ? ' frühere Version' : ' frühere Versionen') + ', ' + nBk + ' Backups' + (dev ? ', Kopie auf diesem Gerät' : '') + (bad ? ' (' + bad + ' nicht lesbar)' : '') + '. ' +
-        (list.length ? 'Diese Einträge gab es früher, jetzt fehlen sie. Darunter kann auch sein, was du selbst gelöscht hast.' : 'Es fehlt nichts.') };
+      var fa = {}; snaps.forEach(function (sn) { var u = normUni(sn.p.uni); u.todos.forEach(function (t) { if (t.fa) fa[t.fa] = 1; }); u.lessons.forEach(function (l) { fa[l.fa || lessonFach(l) || l.s] = 1; }); u.projects.forEach(function (p) { fa[p.name] = 1; }); });
+      var r0 = snaps.length ? new Date(snaps[snaps.length - 1].ms) : null;
+      rcState = { list: list, list0: list, snaps: snaps, q: '', fa: Object.keys(fa).filter(Boolean).sort().slice(0, 30), info: 'Durchsucht: ' + nRev + (nRev === 1 ? ' frühere Version' : ' frühere Versionen') + ', ' + nBk + ' Backups' + (dev ? ', Kopie auf diesem Gerät' : '') + (bad ? ' (' + bad + ' nicht lesbar)' : '') + '.' + (r0 ? ' Ältester Stand: ' + shortDate(keyOf(r0)) : ''),
+        msg: (list.length ? 'Diese Einträge gab es früher, jetzt fehlen sie. Darunter kann auch sein, was du selbst gelöscht hast.' : 'Es fehlt nichts.') };
+      rcState.msg0 = rcState.msg;
       renderRc();
     }).catch(function () { rcState = { err: 'Suche fehlgeschlagen. Prüf die Verbindung und tippe nochmal.' }; renderRc(); });
   }
@@ -6544,8 +6588,21 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     var u = 0, t = 0, id = 0, dk = {};
     pick.forEach(function (i) {
       var d = i.d === undefined ? null : JSON.parse(JSON.stringify(i.d)), c = i.tab ? tabById(i.tab) : null, ty = i.key.charAt(0);
+      if (d && /^[tsq]/.test(i.key)) delete d.done; // Zurückgeholtes ist wieder offen
+      if (i.re) { // gibt es noch, aber als erledigt: wieder öffnen
+        var ex0 = ty === 't' ? todoFind(d.id) : null, p0 = i.pid ? pjList().filter(function (p) { return p.id === i.pid; })[0] : null;
+        var it0 = ex0 ? ex0.t : p0 ? (ty === 's' ? p0.steps : p0.list).filter(function (x) { return x.id === d.id; })[0] : null;
+        if (it0) { delete it0.done; if (it0.day) { it0.from = it0.day; delete it0.day; it0.g = 1; } if (ex0 && ex0.c) t = 1; else u = 1; return; }
+        Object.keys(days).forEach(function (k) { var n0 = days[k].tasks.length; days[k].tasks = days[k].tasks.filter(function (x) { return x.id !== d.id; }); if (days[k].tasks.length !== n0) dk[k] = 1; });
+      }
       var has = function (l) { return l.some(function (x) { return x.id === d.id; }); };
       if (ty === 't') { if (d.day) { d.from = d.day; delete d.day; d.g = 1; } var tl = c ? todoList(c) : UNI.todos; if (!has(tl)) tl.push(d); if (c) t = 1; else u = 1; }
+      else if (ty === 's' || ty === 'q') {
+        var pp = pjList().filter(function (p) { return p.id === i.pid; })[0]; if (!pp) return;
+        if (ty === 'q') { pp.list = pp.list || []; if (!has(pp.list)) pp.list.push(d); }
+        else if (!has(pp.steps)) { if (i.ms0 && !pp.ms.some(function (m) { return m.id === d.m; })) pp.ms.push(JSON.parse(JSON.stringify(i.ms0))); pp.steps.push(d); pjSort(pp); }
+        u = 1;
+      }
       else if (ty === 'l') { if (!has(UNI.lessons)) UNI.lessons.push(d); u = 1; }
       else if (ty === 'p') { if (!has(UNI.projects)) UNI.projects.push(d); u = 1; }
       else if (ty === 'e') { UNI.exams[i.f] = d; u = 1; }
@@ -6554,7 +6611,9 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       else if (ty === 'c') { var dd = ensure(i.k); dd.checks = dd.checks || {}; dd.checks[i.tab] = dd.checks[i.tab] || {}; i.ids.forEach(function (x) { dd.checks[i.tab][x] = 1; }); dk[i.k] = 1; }
     });
     if (u) saveUni(); if (t) savePrefs(); if (id) saveIdeas(); Object.keys(dk).forEach(function (k) { commit(k); });
-    rcState.list = rcState.list.filter(function (i) { return pick.indexOf(i) < 0; });
+    var gone = {}; pick.forEach(function (i) { gone[i.key] = 1; });
+    rcState.list0 = rcState.list0.filter(function (i) { return !gone[i.key]; });
+    rcState.list = rcState.list.filter(function (i) { return !gone[i.key]; });
     rcState.msg = pick.length + (pick.length === 1 ? ' Eintrag' : ' Einträge') + ' zurückgeholt.' + (rcState.list.length ? ' Weiterhin nicht vorhanden:' : '');
     renderRc(); renderCal();
   }
