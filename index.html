@@ -811,7 +811,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 145</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 146</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -6289,10 +6289,58 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   function upload(payload) {
     var body = JSON.stringify(payload);
     if (gFileId) {
-      return gfetch('https://www.googleapis.com/upload/drive/v3/files/' + gFileId + '?uploadType=media',
-        { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: body });
+      return gfetch('https://www.googleapis.com/upload/drive/v3/files/' + gFileId + '?uploadType=media&fields=headRevisionId,md5Checksum',
+        { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: body }).then(function (r) { return r.json(); }).then(headId);
     }
-    return createFile(SYNC_FILE, body).then(function (id) { gFileId = id; });
+    return createFile(SYNC_FILE, body).then(function (id) { gFileId = id; return null; });
+  }
+  function headId(j) { return j && (j.headRevisionId || j.md5Checksum) || null; }
+  function headOf(id) { return gfetch('https://www.googleapis.com/drive/v3/files/' + id + '?fields=headRevisionId,md5Checksum').then(function (r) { return r.json(); }).then(headId); }
+  function sendAll() {
+    var sb = sbLoad(), p = buildPayload();
+    sb.n = Math.max(sb.n, remW[sb.dev] || 0) + 1;
+    p.w = Object.assign({}, remW); p.w[sb.dev] = sb.n;
+    persistLocalAll(); sb.pend = { n: sb.n, p: sbSlim() }; sbSave(); // vorher merken: bricht das Hochladen ab, gilt weiter der alte gemeinsame Stand
+    return upload(p).then(function (h) { lastHead = h; });
+  }
+  // Holen, zusammenführen, hochladen. Hat ein anderes Gerät inzwischen hochgeladen, nochmal von vorn.
+  function syncRound(id, quiet, tries) {
+    if (!id) { syncWant = false; migrateUni(true); return sendAll(); }
+    var head = null;
+    return headOf(id).then(function (h) {
+      head = h;
+      if (quiet && h && h === lastHead && !syncWant) return null;
+      return download(id).then(function (remote) {
+        syncWant = false;
+        var m = merge(remote);
+        if (Object.keys(evGeneral || {}).length) { migrateEvGen(); m.dirty = true; }
+        if (migrateUni(true)) { m.dirty = true; m.changed = true; }
+        persistLocalAll();
+        if (m.changed) { rebuildEv(); renderSoon(); }
+        if (!m.dirty) {
+          var sb = sbLoad(); sb.ok = sbSlim(); sb.okN = remW[sb.dev] || 0; sb.pend = null; sbSave(); lastHead = head; return null;
+        }
+        return headOf(id).then(function (h2) {
+          if (h2 !== head && tries < 4) return syncRound(id, false, tries + 1);
+          return sendAll();
+        });
+      });
+    });
+  }
+  // Nach dem Abgleich neu zeichnen, aber nie, während gerade getippt wird
+  var rsT = null, lastInp = 0, syncWant = false;
+  document.addEventListener('input', function () { lastInp = Date.now(); }, true);
+  document.addEventListener('focusin', function () { lastInp = Date.now(); }, true);
+  function typingNow() {
+    var a = document.activeElement, txt = 'input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea';
+    if (Date.now() - lastInp > 180000) return false;
+    if (a && a.matches && a.matches(txt + ',select') && !document.hidden) return true;
+    return [].some.call(document.querySelectorAll('form ' + txt.replace(',', ',form ') + ',.editing input,.tmback input,.tmback textarea'), function (x) { return x.type !== 'checkbox' && x.value !== x.defaultValue; });
+  }
+  function renderSoon() {
+    clearTimeout(rsT);
+    if (typingNow()) { rsT = setTimeout(renderSoon, 1500); return; }
+    renderAll(); if (aboOpen) renderAbos();
   }
   function createFile(name, body) {
     var bd = 'tb' + Math.random().toString(36).slice(2);
@@ -6345,12 +6393,13 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       if (snap[n] && typeof snap[n] === 'object') b[n] = Object.assign({}, snap[n], { t: now });
     });
     if (snap.prog) b.prog = snap.prog;
-    merge(b);
+    merge(b, true);
     if (Object.keys(evGeneral || {}).length) migrateEvGen();
     migrateUni(true);
     persistLocalAll(); rebuildEv(); renderAll();
     if (aboOpen) renderAbos();
-    return upload(buildPayload()).catch(function () { scheduleSync(); });
+    syncWant = true; lastHead = null;
+    return sync(false); // überträgt den Unterschied, damit der Stand auf allen Geräten gilt
   }
   function restoreBackup(id, k) {
     var before = buildPayload(), label = 'Stand vom ' + shortDate(k) + k.slice(0, 4);
@@ -6511,14 +6560,115 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   }
 
   // Zusammenführen: pro Tag, pro Abo und für die Tab-Liste gewinnt der jüngere Stand.
+  /* Abgleich pro Eintrag (seit Version 146): Drei-Wege-Vergleich.
+     base = Stand, den dieses Gerät zuletzt mit Drive gemeinsam hatte. Was sich nur hier oder nur dort geändert hat, bleibt erhalten;
+     bei demselben Feld auf beiden Seiten gilt die neuere Änderung. Fehlt ein Eintrag aus base auf einer Seite, wurde er dort gelöscht.
+     w = { Geräte-ID: Nummer des letzten Hochladens }: daran erkennt ein Gerät, ob sein Stand überschrieben wurde. */
+  var SB_KEY = 'tagesbuch:base', SB = null, lastHead = null, remW = {};
+  function sbLoad() {
+    if (SB) return SB;
+    try { SB = JSON.parse(localStorage.getItem(SB_KEY) || 'null'); } catch (e) { SB = null; }
+    if (!SB || typeof SB !== 'object' || !SB.dev) SB = { dev: uid() + uid().slice(0, 4), n: 0, okN: 0, ok: null, pend: null };
+    return SB;
+  }
+  function sbSlim() { // nur die Teile, die pro Eintrag abgeglichen werden
+    var d = {}; Object.keys(days).forEach(function (k) { if (!isEmpty(days[k])) d[k] = days[k]; });
+    return JSON.parse(JSON.stringify({ days: d, tabs: customTabs, uni: UNI, ideas: IDEAS }));
+  }
+  // Erst wenn die Daten selbst sicher auf dem Gerät stehen, darf base gespeichert werden (sonst sähe Fehlendes wie Gelöschtes aus)
+  function sbSave() {
+    var same = function (n, v) { return localStorage.getItem('tagesbuch:' + n) === JSON.stringify(v); };
+    try {
+      var d = {}; Object.keys(days).forEach(function (k) { if (!isEmpty(days[k])) d[k] = days[k]; });
+      if (!same('uni', UNI) || !same('ctabs', customTabs) || !same('ideas', IDEAS) || !same('days', d)) throw new Error('voll');
+      localStorage.setItem(SB_KEY, JSON.stringify(SB));
+    } catch (e) {
+      SB.ok = null; SB.pend = null;
+      try { localStorage.removeItem(SB_KEY); localStorage.setItem(SB_KEY, JSON.stringify(SB)); } catch (e2) {}
+    }
+  }
+  function canon(v) {
+    if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().filter(function (k) { return v[k] !== undefined; }).map(function (k) { return JSON.stringify(k) + ':' + canon(v[k]); }).join(',') + '}';
+    return v === undefined ? 'u' : JSON.stringify(v);
+  }
+  function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function idList(v) { return Array.isArray(v) && v.every(function (x) { return isObj(x) && typeof x.id === 'string'; }); }
+  // b = gemeinsamer Stand, l = hier, r = Drive, nl = hier neuer, keep = Drive kennt unser letztes Hochladen nicht: nichts als gelöscht werten
+  function m3(b, l, r, nl, keep) {
+    var cl = canon(l), cr = canon(r);
+    if (cl === cr) return l;
+    var cb = canon(b), deep = isObj(l) && isObj(r) || idList(l) && idList(r);
+    if (cl === cb && (!keep || l === undefined)) return r;
+    if (cr === cb) return l;
+    if (keep && cl === cb && !deep) return l;
+    if (l === undefined) return r;
+    if (r === undefined) return l;
+    if (isObj(l) && isObj(r)) {
+      var o = {}, bo = isObj(b) ? b : {};
+      Object.keys(l).concat(Object.keys(r).filter(function (k) { return !(k in l); })).forEach(function (k) {
+        var v = m3(bo[k], l[k], r[k], nl, keep); if (v !== undefined) o[k] = v;
+      });
+      return o;
+    }
+    if (deep) {
+      var mp = function (a) { var m = {}; (idList(a) ? a : []).forEach(function (x) { m[x.id] = x; }); return m; };
+      var bm = mp(b), lm = mp(l), rm = mp(r), ids = function (a) { return (a || []).map(function (x) { return x.id; }); };
+      var both = function (x) { return bm[x] && lm[x] && rm[x]; };
+      // Reihenfolge: die Seite, die umsortiert hat; Neues der anderen Seite hinter seinen Vorgänger
+      var lFirst = ids(l).filter(both).join() !== ids(idList(b) ? b : []).filter(both).join() || ids(l).filter(function (x) { return rm[x]; }).join() === ids(r).filter(function (x) { return lm[x]; }).join() || nl;
+      var p = ids(lFirst ? l : r), q = ids(lFirst ? r : l);
+      q.forEach(function (id, i) { if (p.indexOf(id) >= 0) return; var at = i ? p.indexOf(q[i - 1]) + 1 : 0; p.splice(at, 0, id); });
+      return p.map(function (id) { return m3(bm[id], lm[id], rm[id], nl, keep); }).filter(function (x) { return x !== undefined; });
+    }
+    return nl ? l : r;
+  }
+  function plain(v) { return JSON.parse(JSON.stringify(v)); }
+  // Einen Teil abgleichen. get/set: Zugriff im Speicher, t: Zeitstempel hier, rp: { t, v } aus Drive
+  function part3(b, l, rp, lt, nrm, keep, set) {
+    var rts = rp && rp.t || 0;
+    if (!rp) return { ts: lt, dirty: !!lt, ch: false };
+    l = plain(nrm(plain(l))); b = plain(nrm(b)); var r0 = plain(nrm(rp.v));
+    var v = plain(nrm(m3(b, l, r0, lt >= rts, keep))), eqL = canon(v) === canon(l), eqR = canon(v) === canon(r0);
+    if (!eqL) set(v);
+    return { ts: eqR ? Math.max(rts, eqL ? lt : 0) : eqL ? Math.max(lt, rts + 1) : Math.max(Date.now(), rts + 1, lt), dirty: !eqR, ch: !eqL };
+  }
+  function merge3(remote, base, keep) {
+    var changed = false, dirty = false, rd = remote.days || {}, bd = base.days || {};
+    // Sicherung: Ist ein ganzer Bereich hier leer, obwohl er vorher gefüllt war, fehlen eher die Daten, als dass alles gelöscht wurde
+    var nU = function (u) { return (u.todos || []).length + (u.lessons || []).length + (u.projects || []).length; };
+    if (base.uni && nU(base.uni) >= 5 && !nU(UNI)) UNI = normUni(plain(base.uni));
+    if ((base.tabs || []).length >= 2 && !customTabs.length) customTabs = normTabs(plain(base.tabs));
+    if (Object.keys(bd).length >= 5 && !Object.keys(days).some(function (k) { return !isEmpty(days[k]); })) Object.keys(bd).forEach(function (k) { days[k] = norm(plain(bd[k])); });
+    var keys = {}; [rd, days, meta.days, bd].forEach(function (o) { Object.keys(o).forEach(function (k) { if (KRE.test(k)) keys[k] = 1; }); });
+    Object.keys(keys).forEach(function (k) {
+      var r = rd[k], l = days[k] || blank();
+      if (!r && isEmpty(l) && !bd[k]) return;
+      var x = part3(bd[k], l, { t: r && r.t || 0, v: r && r.d }, localTs(k), norm, keep, function (v) { days[k] = v; });
+      if (x.ts) meta.days[k] = x.ts; if (x.ch) changed = true; if (x.dirty) dirty = true;
+    });
+    var x1 = part3(base.tabs, customTabs, remote.tabs, meta.tabs || 0, normTabs, keep, function (v) { customTabs = v; });
+    var x2 = part3(base.uni, UNI, remote.uni, meta.uni || 0, normUni, keep, function (v) { UNI = v; });
+    var x3 = part3(base.ideas, IDEAS, remote.ideas, meta.ideas || 0, normIdeas, keep, function (v) { IDEAS = v; });
+    meta.tabs = x1.ts; meta.uni = x2.ts; meta.ideas = x3.ts;
+    [x1, x2, x3].forEach(function (x) { if (x.ch) changed = true; if (x.dirty) dirty = true; });
+    return { changed: changed, dirty: dirty };
+  }
   function localTs(k) { return meta.days[k] || (days[k] && !isEmpty(days[k]) ? 1 : 0); }
-  function merge(remote) {
+  function merge(remote, force) {
     remote = remote && typeof remote === 'object' ? remote : {};
-    var rd = remote.days || {}, ra = remote.abos || {}, rt = remote.tabs || { t: 0 };
+    loadUniLocal(); loadIdeasLocal();
     var changed = false, dirty = false;
-    var keys = {}; Object.keys(rd).forEach(function (k) { keys[k] = 1; });
-    Object.keys(days).forEach(function (k) { keys[k] = 1; });
-    Object.keys(meta.days).forEach(function (k) { keys[k] = 1; });
+    var sb = !force && sbLoad(), seenN = (remote.w || {})[sb && sb.dev] || 0, three = false;
+    if (sb && remote.v) {
+      remW = isObj(remote.w) ? remote.w : {};
+      if (sb.pend && seenN >= sb.pend.n) { sb.ok = sb.pend.p; sb.okN = sb.pend.n; sb.pend = null; }
+      // danach sind diese Teile gleich alt wie in Drive, der Vergleich nach Zeitstempel unten lässt sie in Ruhe
+      if (sb.ok) { three = true; var m0 = merge3(remote, sb.ok, seenN < sb.okN); changed = m0.changed; dirty = m0.dirty; }
+    }
+    var rd = three ? {} : remote.days || {}, ra = remote.abos || {}, rt = remote.tabs || { t: 0 };
+    var keys = {};
+    if (!three) [rd, days, meta.days].forEach(function (o) { Object.keys(o).forEach(function (k) { keys[k] = 1; }); });
     Object.keys(keys).forEach(function (k) {
       var lt = localTs(k), r = rd[k], rts = r && r.t || 0;
       if (rts > lt) {
@@ -6536,7 +6686,8 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       } else if (lt > rts) dirty = true;
     });
     var ltabs = meta.tabs || (customTabs.length ? 1 : 0), rtts = rt.t || 0;
-    if (rtts > ltabs) { customTabs = normTabs(rt.v); meta.tabs = rtts; changed = true; }
+    if (three) {}
+    else if (rtts > ltabs) { customTabs = normTabs(rt.v); meta.tabs = rtts; changed = true; }
     else if (ltabs > rtts) dirty = true;
     var rs = remote.sports || { t: 0 }, lsp = meta.sports || (customSports.length ? 1 : 0), rst = rs.t || 0;
     if (rst > lsp) { customSports = normSports(rs.full ? rs.v : SPORTS.slice(0, 6).concat(rs.v || [])); meta.sports = rst; changed = true;
@@ -6557,10 +6708,12 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     if (rdtt > ldt && Array.isArray(rdt.v)) { deletedTabs = rdt.v; meta.deltabs = rdtt; changed = true; }
     else if (ldt > rdtt) dirty = true;
     var rid = remote.ideas || { t: 0 }, lid = meta.ideas || 0, ridt = rid.t || 0;
-    if (ridt > lid && Array.isArray(rid.v)) { IDEAS = normIdeas(rid.v); meta.ideas = ridt; changed = true; }
+    if (three) {}
+    else if (ridt > lid && Array.isArray(rid.v)) { IDEAS = normIdeas(rid.v); meta.ideas = ridt; changed = true; }
     else if (lid > ridt) dirty = true;
     var ru = remote.uni || { t: 0 }, lu = meta.uni || 0, rut = ru.t || 0;
-    if (rut > lu && ru.v && typeof ru.v === 'object') { UNI = { lessons: normLessons(ru.v.lessons), todos: normTodos(ru.v.todos), exams: normExams(ru.v.exams), projects: normProjects(ru.v.projects), notes: normNotes(ru.v.notes) }; meta.uni = rut; changed = true; }
+    if (three) {}
+    else if (rut > lu && ru.v && typeof ru.v === 'object') { UNI = { lessons: normLessons(ru.v.lessons), todos: normTodos(ru.v.todos), exams: normExams(ru.v.exams), projects: normProjects(ru.v.projects), notes: normNotes(ru.v.notes) }; meta.uni = rut; changed = true; }
     else if (lu > rut) dirty = true;
     var rtn = remote.tabnames || { t: 0 }, ltn = meta.tabnames || 0, rtnt = rtn.t || 0;
     if (rtnt > ltn && rtn.v && typeof rtn.v === 'object') { tabNames = rtn.v; meta.tabnames = rtnt; changed = true; }
@@ -6605,30 +6758,24 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     try { localStorage.setItem('tagesbuch:ctabs', JSON.stringify(customTabs)); localStorage.setItem('tagesbuch:csports', JSON.stringify(customSports)); localStorage.setItem('tagesbuch:gsel', JSON.stringify(gsel)); localStorage.setItem('tagesbuch:taborder', JSON.stringify(tabOrder)); localStorage.setItem('tagesbuch:evgen', JSON.stringify(evGeneral)); localStorage.setItem('tagesbuch:deltabs', JSON.stringify(deletedTabs)); localStorage.setItem('tagesbuch:tabnames', JSON.stringify(tabNames)); localStorage.setItem('tagesbuch:uni', JSON.stringify(UNI)); localStorage.setItem('tagesbuch:ideas', JSON.stringify(IDEAS)); if (TABSET) localStorage.setItem('tagesbuch:tabset', JSON.stringify(TABSET)); } catch (e) {}
   }
 
-  function sync(interactive) {
+  function sync(interactive, quiet) { // quiet: im Hintergrund nachsehen, ohne Anzeige
     if (!GCLIENT) { if (interactive) setSync('Drive ist noch nicht eingerichtet', 'err'); return Promise.resolve(); }
-    if (syncing) { syncAgain = true; return Promise.resolve(); }
+    if (!ready) return Promise.resolve();
+    if (syncing) { if (!quiet) syncAgain = true; return Promise.resolve(); }
+    clearTimeout(syncTimer); syncTimer = null;
     // Ohne Tippen kann sich die App nicht neu anmelden: dann beim nächsten Tippen abgleichen
     if (!interactive && !haveTok() && connected()) { armAutoLogin(); setSync('Gleicht beim nächsten Tippen ab', ''); return Promise.resolve(); }
-    syncing = true; elSyncBtn.disabled = true; setSync('Gleiche ab …', 'busy');
+    syncing = true; if (!quiet) { elSyncBtn.disabled = true; setSync('Gleiche ab …', 'busy'); }
     syncOk = false;
     return getToken(interactive)
       .then(function () { return checkAcct(); })
       .then(function () { return findFile(); })
-      .then(function (id) { return id ? download(id) : null; })
-      .then(function (remote) {
-        var m = merge(remote);
-        if (Object.keys(evGeneral || {}).length) { migrateEvGen(); m.dirty = true; }
-        if (migrateUni(true)) { m.dirty = true; m.changed = true; }
-        if (m.changed) {
-          persistLocalAll(); rebuildEv(); renderAll();
-          if (aboOpen) renderAbos();
-        }
-        if (m.dirty || !gFileId) return upload(buildPayload());
-      })
-      .then(function () { syncOk = true; setSync('Stand ' + hhmm(), 'ok'); if (gMcp) gEnsure(true); return maybeBackup(); })
+      .then(function (id) { return syncRound(id, quiet, 0); })
+      .then(function () { syncOk = true; setSync('Stand ' + hhmm(), 'ok'); if (gMcp && !quiet) gEnsure(true); return maybeBackup(); })
       .catch(function (e) {
         if (e && e.switched) { setSync('Anderes Konto: lade dessen Daten …', 'busy'); return; }
+        syncWant = true;
+        if (quiet) return; // der nächste Versuch folgt von selbst
         setSync(interactive ? 'Abgleich fehlgeschlagen. Zum Wiederholen tippen.' : 'Nicht abgeglichen. Tippe auf Aktualisieren.', 'err');
       })
       .then(function () {
@@ -6638,9 +6785,15 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   }
   function scheduleSync() {
     if (!GCLIENT || !connected()) return;
+    syncWant = true;
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(function () { sync(false); }, 4000);
+    syncTimer = setTimeout(function () { syncTimer = null; sync(false); }, 4000);
   }
+  // Beim Verlassen Offenes sofort hochladen; solange die App offen ist, alle 30 Sekunden nach Neuem sehen
+  function syncLeave() { if (!ready || mode !== 'local') return; saveLocal(); if (GCLIENT && connected() && haveTok() && syncWant) sync(false, true); }
+  window.addEventListener('pagehide', syncLeave);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) syncLeave(); });
+  setInterval(function () { if (!document.hidden && GCLIENT && connected() && haveTok() && navigator.onLine !== false) sync(false, true); }, 30000);
   elSyncBtn.addEventListener('click', function () { sync(true); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && GCLIENT && connected()) sync(false); });
   window.addEventListener('online', function () { if (GCLIENT && connected()) sync(false); });
