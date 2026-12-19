@@ -462,6 +462,7 @@ body.fort .grid #dayCard { display: block; }
 .phy-goal .stepper > span { min-width: 92px; text-align: center; }
 .pz { margin-top: 10px; }
 .pz .list { margin-top: 8px; }
+#rcBox label.item-main { text-transform: none; letter-spacing: 0; font-size: inherit; color: inherit; font-weight: 400; cursor: pointer; }
 .pz .item-main { color: var(--muted); }
 .exlib { margin: 6px 0 2px; }
 @media (max-width: 600px) {
@@ -810,7 +811,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 144</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 145</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -1338,14 +1339,17 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   }
   function todoSave(c) { if (c) savePrefs(); else saveUni(); }
   // Früher im eigenen Tab gespeicherte Uni-Daten in den gemeinsamen Speicher übernehmen
-  function migrateUni() {
+  // Mit Drive-Verbindung erst nach dem Zusammenführen (afterMerge): sonst bekäme ein alter Stand einen neuen
+  // Zeitstempel und würde neuere Daten aus Drive überschreiben (Datenverlust in Version 144).
+  function migrateUni(afterMerge) {
     loadUniLocal(); loadIdeasLocal();
+    if (!afterMerge && GCLIENT && connected()) return false;
     var moved = false;
     customTabs.forEach(function (c) {
       if (isTodoTab(c)) return; // To-do behält seine Aufgaben
       if ((c.lessons && c.lessons.length) || (c.todos && c.todos.length)) {
         UNI.lessons = UNI.lessons.concat(c.lessons || []).slice(0, 120);
-        UNI.todos = UNI.todos.concat(c.todos || []).slice(-300);
+        UNI.todos = UNI.todos.concat(c.todos || []);
         moved = true;
       }
       delete c.lessons; delete c.todos;
@@ -2233,7 +2237,9 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     if (GCLIENT && connected()) {
       bkArm = null;
       elPanel.innerHTML += '<div class="field" style="margin-top:16px"><span class="label">Backups</span><div id="bkBox">' + bkHtml() + '</div>' +
-        '<p class="hint">Einmal pro Woche legt die App automatisch eine Kopie aller Daten in deinem Google Drive an. Die letzten 8 bleiben erhalten. Wiederherstellen ersetzt alle Einträge durch diesen Stand.</p></div>';
+        '<p class="hint">Einmal pro Woche legt die App automatisch eine Kopie aller Daten in deinem Google Drive an. Die letzten 8 bleiben erhalten. Wiederherstellen ersetzt alle Einträge durch diesen Stand.</p></div>' +
+        '<div class="field" style="margin-top:16px"><span class="label">Fehlt etwas?</span><div id="rcBox">' + rcHtml() + '</div>' +
+        '<p class="hint">Vergleicht deinen jetzigen Stand mit früheren Ständen in Google Drive. Du wählst aus, was zurückkommt, sonst ändert sich nichts.</p></div>';
       logoutArm = false;
       elPanel.innerHTML += '<div class="field" style="margin-top:16px"><span class="label">Konto</span><div id="acctBox">' + acctHtml() + '</div></div>';
     }
@@ -2296,8 +2302,13 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       if (typeof t.nbl === 'string' && t.nbl) o.nbl = t.nbl.slice(0, 40);
       if (typeof t.vb === 'string' && t.vb) o.vb = t.vb.slice(0, 30);
       return o;
-    }).slice(-300);
+    }).filter(function (o, i, l) { // über 1000 Aufgaben: nur die ältesten erledigten fallen weg, nie offene
+      if (l.length <= 1000 || !o.done) return true;
+      if (!l.cut) l.cut = l.filter(function (x) { return x.done; }).map(function (x) { return x.done; }).sort()[l.length - 1001] || '0';
+      return o.done > l.cut;
+    });
   }
+  function normUni(u) { u = u && typeof u === 'object' ? u : {}; return { lessons: normLessons(u.lessons), todos: normTodos(u.todos), exams: normExams(u.exams), projects: normProjects(u.projects), notes: normNotes(u.notes) }; }
   // Projekte (Uni → „Projekte“): { id, name, note?, goal?, steps: [{ id, x, d?, done? (Tag des Abhakens) }] }
   function normProjects(a) {
     return (Array.isArray(a) ? a : []).filter(function (p) { return p && typeof p.id === 'string' && typeof p.name === 'string' && p.name; }).map(function (p) {
@@ -5446,6 +5457,9 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     if (act === 'rem-open') { remOpen = true; remMsg = null; renderPanel(); return; }
     if (act === 'rem-cancel') { remOpen = false; remMsg = null; renderPanel(); return; }
     if (act === 'bk-load') { bkLoad(); return; }
+    if (act === 'rc-go') { rcSearch(); return; }
+    if (act === 'rc-no') { rcState = null; renderRc(); return; }
+    if (act === 'rc-add') { rcAdd(); return; }
     if (act === 'acct-out') { logoutArm = true; renderAcct(); return; }
     if (act === 'acct-no') { logoutArm = false; renderAcct(); return; }
     if (act === 'acct-yes') { logout(); return; }
@@ -6107,6 +6121,13 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     var mraw = localStorage.getItem('tagesbuch:meta');
     if (mraw) { var mo = JSON.parse(mraw); meta.days = mo.days || {}; meta.abos = mo.abos || {}; meta.tabs = mo.tabs || 0; meta.sports = mo.sports || 0; meta.gcal = mo.gcal || 0; meta.taborder = mo.taborder || 0; meta.evgen = mo.evgen || 0; meta.deltabs = mo.deltabs || 0; meta.tabnames = mo.tabnames || 0; meta.uni = mo.uni || 0; meta.ideas = mo.ideas || 0; meta.tabset = mo.tabset || 0; }
   } catch (e) {}
+  // Einmalige Kopie des Standes auf diesem Gerät, bevor Version 145 zum ersten Mal abgleicht (für „Verlorene Einträge suchen“)
+  try {
+    if (!localStorage.getItem('tagesbuch:rettung') && (localStorage.getItem('tagesbuch:uni') || localStorage.getItem('tagesbuch:ctabs') || localStorage.getItem('tagesbuch:days'))) {
+      var rt0 = function (n) { try { return JSON.parse(localStorage.getItem('tagesbuch:' + n) || 'null'); } catch (e) { return null; } };
+      localStorage.setItem('tagesbuch:rettung', JSON.stringify({ t: Date.now(), uni: rt0('uni'), tabs: rt0('ctabs'), days: rt0('days'), ideas: rt0('ideas') }));
+    }
+  } catch (e) {}
   function saveMeta() { try { localStorage.setItem('tagesbuch:meta', JSON.stringify(meta)); } catch (e) {} }
   function touchDay(k) { meta.days[k] = Date.now(); saveMeta(); scheduleSync(); }
   function touchAbo(id) { meta.abos[id] = Date.now(); saveMeta(); scheduleSync(); }
@@ -6315,17 +6336,18 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
   // damit der Stand beim Abgleich auf allen Geräten gewinnt.
   function applySnapshot(snap) {
     snap = snap && typeof snap === 'object' ? snap : {};
-    var now = Date.now(), b = { v: 1, days: {}, abos: {} }, sd = snap.days || {}, sa = snap.abos || {};
+    var now = Date.now() + 1, b = { v: 1, days: {}, abos: {} }, sd = snap.days || {}, sa = snap.abos || {};
     Object.keys(days).concat(Object.keys(meta.days)).forEach(function (k) { b.days[k] = { t: now, d: null }; });
     Object.keys(sd).forEach(function (k) { b.days[k] = { t: now, d: sd[k] && sd[k].d || null }; });
     Object.keys(abos).concat(Object.keys(meta.abos)).forEach(function (id) { b.abos[id] = { t: now, d: null }; });
     Object.keys(sa).forEach(function (id) { b.abos[id] = { t: now, d: sa[id] && sa[id].d || null }; });
-    ['tabs', 'sports', 'gcal', 'taborder', 'evgen', 'deltabs', 'tabnames', 'tabset'].forEach(function (n) {
+    ['tabs', 'sports', 'gcal', 'taborder', 'evgen', 'deltabs', 'tabnames', 'tabset', 'uni', 'ideas'].forEach(function (n) {
       if (snap[n] && typeof snap[n] === 'object') b[n] = Object.assign({}, snap[n], { t: now });
     });
     if (snap.prog) b.prog = snap.prog;
     merge(b);
     if (Object.keys(evGeneral || {}).length) migrateEvGen();
+    migrateUni(true);
     persistLocalAll(); rebuildEv(); renderAll();
     if (aboOpen) renderAbos();
     return upload(buildPayload()).catch(function () { scheduleSync(); });
@@ -6360,6 +6382,132 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       .then(function (l) { bkList = l; })
       .catch(function () { bkList = null; setSync('Backups konnten nicht geladen werden', 'err'); })
       .then(renderBk);
+  }
+
+  /* ---------- Verlorene Einträge suchen: frühere Versionen der Drive-Datei, Backups und die Kopie auf diesem Gerät ---------- */
+  var rcState = null; // null | { busy: Text } | { list: [...], msg } | { err: Text }
+  // Alles Wiederherstellbare eines Standes: { key, g (Gruppe), x (Text), d (Daten), done, tab, k }
+  function rcItems(snap) {
+    var out = [], u = normUni(snap.uni), tz = normTabs(snap.tabs);
+    function td(t, tid) { out.push({ key: 't:' + t.id, g: tid ? 'To-do' : 'Uni-Aufgaben', x: t.x, sub: [t.fa, t.due ? 'Frist ' + shortDate(t.due) : ''].filter(Boolean).join(' · '), d: t, done: !!t.done, tab: tid }); }
+    u.todos.forEach(function (t) { td(t, ''); });
+    u.lessons.forEach(function (l) { out.push({ key: 'l:' + l.id, g: 'Stundenplan', x: l.s, sub: (l.d ? WD_SHORT[l.d - 1] : shortDate(l.k)) + ' ' + l.f + (l.a ? ' · ' + l.a : ''), d: l }); });
+    u.projects.forEach(function (p) { out.push({ key: 'p:' + p.id, g: 'Projekte', x: p.name, sub: p.steps.length + ' Aufgaben', d: p }); });
+    Object.keys(u.exams).forEach(function (f) { out.push({ key: 'e:' + f, g: 'Klausuren', x: f, sub: shortDate(u.exams[f]), d: u.exams[f], f: f }); });
+    normIdeas(snap.ideas).forEach(function (i) { out.push({ key: 'i:' + i.id, g: 'Ideen', x: i.x, sub: '', d: i, done: !!i.done }); });
+    tz.forEach(function (c) {
+      if (isTodoTab(c)) (c.todos || []).forEach(function (t) { td(t, c.id); });
+      else c.items.forEach(function (it) { out.push({ key: 'h:' + it.id, g: c.name, x: it.text, sub: 'Eintrag', d: it, tab: c.id }); });
+    });
+    var sd = snap.days || {};
+    Object.keys(sd).forEach(function (k) {
+      if (!KRE.test(k) || !sd[k]) return;
+      var d = norm(sd[k]);
+      d.tasks.forEach(function (t) {
+        var o = { id: String(t.id).slice(0, 20), x: t.text.slice(0, 140), from: k, g: 1 };
+        ['n', 'fa', 'nb', 'nbl', 'vb'].forEach(function (p) { if (t[p]) o[p] = t[p]; });
+        if (t.done) o.done = k;
+        td(o, '');
+      });
+      Object.keys(d.checks).forEach(function (tid) { out.push({ key: 'c:' + k + ':' + tid, g: 'Häkchen', k: k, tab: tid, ids: Object.keys(d.checks[tid]) }); });
+    });
+    return out;
+  }
+  // Drive-Format { days: {k:{t,d}}, uni: {t,v}, … } in die einfache Form bringen
+  function rcPlain(p) {
+    var o = { days: {}, uni: (p.uni || {}).v, tabs: (p.tabs || {}).v, ideas: (p.ideas || {}).v };
+    Object.keys(p.days || {}).forEach(function (k) { if (p.days[k] && p.days[k].d) o.days[k] = p.days[k].d; });
+    return o;
+  }
+  function rcDiff(snaps) { // snaps: [{ ms, p }] neueste zuerst
+    var now = {}, txt = {}, seen = {}, list = [];
+    rcItems(rcPlain(JSON.parse(JSON.stringify(buildPayload())))).forEach(function (i) { now[i.key] = i; if (i.x) txt[i.g + '|' + i.x + '|' + ((i.d || {}).fa || '')] = 1; });
+    snaps.forEach(function (sn) {
+      var its; try { its = rcItems(sn.p); } catch (e) { return; }
+      its.forEach(function (i) {
+        if (i.key.charAt(0) === 'c') { // Häkchen: nur für Einträge, die es noch gibt
+          var ct = tabById(i.tab); if (!ct || i.k < keyAdd(todayKey, -60)) return;
+          var miss = i.ids.filter(function (id) { return !isChecked(i.k, i.tab, id) && (ct.items || []).some(function (it) { return it.id === id; }); });
+          if (!miss.length) return;
+          var e0 = seen[i.key];
+          if (!e0) { e0 = seen[i.key] = i; i.ids = miss; i.ms = sn.ms; i.g = 'Häkchen ' + ct.name; list.push(i); }
+          else miss.forEach(function (id) { if (e0.ids.indexOf(id) < 0) e0.ids.push(id); });
+          e0.x = shortDate(i.k); e0.sub = e0.ids.map(function (id) { return (ct.items.filter(function (it) { return it.id === id; })[0] || {}).text; }).join(', ');
+          return;
+        }
+        if (seen[i.key]) return; seen[i.key] = i; // neuester Stand, in dem es den Eintrag gab
+        if (now[i.key] || i.done || PROG[(i.d || {}).id] || txt[i.g + '|' + i.x + '|' + ((i.d || {}).fa || '')]) return;
+        if (i.tab && !tabById(i.tab)) return;
+        i.ms = sn.ms; list.push(i);
+      });
+    });
+    return list;
+  }
+  function rcHtml() {
+    if (!rcState) return '<button type="button" class="btn ghost" data-act="rc-go">Verlorene Einträge suchen</button>';
+    if (rcState.busy) return '<p class="hint" role="status">' + esc(rcState.busy) + '</p>';
+    if (rcState.err) return '<p class="err" role="status">' + esc(rcState.err) + '</p><button type="button" class="btn ghost" data-act="rc-go">Nochmal suchen</button>';
+    var h = '<p class="hint" role="status">' + esc(rcState.msg) + '</p>';
+    if (!rcState.list.length) return h + '<button type="button" class="btn ghost" data-act="rc-go">Nochmal suchen</button>';
+    var gs = {}; rcState.list.forEach(function (i, n) { (gs[i.g] = gs[i.g] || []).push([i, n]); });
+    Object.keys(gs).forEach(function (g) {
+      h += '<span class="label" style="display:block;margin-top:12px">' + esc(g) + '</span><ul class="list">' + gs[g].map(function (x) {
+        var i = x[0], d = new Date(i.ms);
+        return '<li><input type="checkbox" data-rc="' + x[1] + '" id="rc' + x[1] + '"><label class="item-main" for="rc' + x[1] + '">' + esc(i.x) + '<small>' + (i.sub ? esc(i.sub) + ' · ' : '') + 'zuletzt da: ' + esc(shortDate(keyOf(d)) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())) + '</small></label></li>';
+      }).join('') + '</ul>';
+    });
+    return h + '<div class="row" style="margin-top:10px"><button type="button" class="btn" data-act="rc-add">Ausgewählte zurückholen</button><button type="button" class="btn ghost" data-act="rc-no">Schließen</button></div>';
+  }
+  function renderRc() { var b = document.getElementById('rcBox'); if (b) b.innerHTML = rcHtml(); }
+  function rcSearch() {
+    if (rcState && rcState.busy) return;
+    var busy = function (t) { rcState = { busy: t }; renderRc(); }, snaps = [], bad = 0, nRev = 0, nBk = 0;
+    busy('Suche …');
+    getToken(true).then(function () { return sync(true); }).then(function () { return findFile(); }).then(function (id) {
+      var jobs = [];
+      return Promise.all([
+        !id ? [] : gfetch('https://www.googleapis.com/drive/v3/files/' + id + '/revisions?pageSize=200&fields=revisions(id,modifiedTime)').then(function (r) { return r.json(); }).then(function (j) {
+          (j.revisions || []).forEach(function (v) { jobs.push({ ms: Date.parse(v.modifiedTime), u: 'https://www.googleapis.com/drive/v3/files/' + id + '/revisions/' + v.id + '?alt=media', r: 1 }); });
+        }).catch(function () { bad++; }),
+        listBackups().then(function (l) { l.forEach(function (b) { jobs.push({ ms: parseKey(b.k).getTime(), u: 'https://www.googleapis.com/drive/v3/files/' + b.id + '?alt=media' }); }); }).catch(function () { bad++; })
+      ]).then(function () {
+        var done = 0, all = jobs.length;
+        function next() {
+          var j = jobs.shift(); if (!j) return Promise.resolve();
+          return gfetch(j.u).then(function (r) { return r.json(); }).then(function (p) { snaps.push({ ms: j.ms, p: rcPlain(p) }); if (j.r) nRev++; else nBk++; }).catch(function () { bad++; })
+            .then(function () { done++; if (!(done % 5)) busy('Suche … ' + done + ' von ' + all + ' Ständen'); return next(); });
+        }
+        return Promise.all([next(), next(), next(), next()]);
+      });
+    }).then(function () {
+      var dev = 0;
+      try { var l0 = JSON.parse(localStorage.getItem('tagesbuch:rettung') || 'null'); if (l0) { snaps.push({ ms: l0.t, p: l0 }); dev = 1; } } catch (e) {}
+      snaps.sort(function (a, b) { return b.ms - a.ms; });
+      var list = rcDiff(snaps);
+      rcState = { list: list, msg: 'Durchsucht: ' + nRev + (nRev === 1 ? ' frühere Version' : ' frühere Versionen') + ', ' + nBk + ' Backups' + (dev ? ', Kopie auf diesem Gerät' : '') + (bad ? ' (' + bad + ' nicht lesbar)' : '') + '. ' +
+        (list.length ? 'Diese Einträge gab es früher, jetzt fehlen sie. Darunter kann auch sein, was du selbst gelöscht hast.' : 'Es fehlt nichts.') };
+      renderRc();
+    }).catch(function () { rcState = { err: 'Suche fehlgeschlagen. Prüf die Verbindung und tippe nochmal.' }; renderRc(); });
+  }
+  function rcAdd() {
+    var pick = [].map.call(document.querySelectorAll('#rcBox input[data-rc]:checked'), function (x) { return rcState.list[+x.dataset.rc]; });
+    if (!pick.length) return;
+    var u = 0, t = 0, id = 0, dk = {};
+    pick.forEach(function (i) {
+      var d = i.d === undefined ? null : JSON.parse(JSON.stringify(i.d)), c = i.tab ? tabById(i.tab) : null, ty = i.key.charAt(0);
+      var has = function (l) { return l.some(function (x) { return x.id === d.id; }); };
+      if (ty === 't') { if (d.day) { d.from = d.day; delete d.day; d.g = 1; } var tl = c ? todoList(c) : UNI.todos; if (!has(tl)) tl.push(d); if (c) t = 1; else u = 1; }
+      else if (ty === 'l') { if (!has(UNI.lessons)) UNI.lessons.push(d); u = 1; }
+      else if (ty === 'p') { if (!has(UNI.projects)) UNI.projects.push(d); u = 1; }
+      else if (ty === 'e') { UNI.exams[i.f] = d; u = 1; }
+      else if (ty === 'i') { if (!has(IDEAS)) IDEAS.push(d); id = 1; }
+      else if (ty === 'h' && c) { if (!has(c.items)) c.items.push(d); t = 1; }
+      else if (ty === 'c') { var dd = ensure(i.k); dd.checks = dd.checks || {}; dd.checks[i.tab] = dd.checks[i.tab] || {}; i.ids.forEach(function (x) { dd.checks[i.tab][x] = 1; }); dk[i.k] = 1; }
+    });
+    if (u) saveUni(); if (t) savePrefs(); if (id) saveIdeas(); Object.keys(dk).forEach(function (k) { commit(k); });
+    rcState.list = rcState.list.filter(function (i) { return pick.indexOf(i) < 0; });
+    rcState.msg = pick.length + (pick.length === 1 ? ' Eintrag' : ' Einträge') + ' zurückgeholt.' + (rcState.list.length ? ' Weiterhin nicht vorhanden:' : '');
+    renderRc(); renderCal();
   }
 
   // Zusammenführen: pro Tag, pro Abo und für die Tab-Liste gewinnt der jüngere Stand.
@@ -6471,7 +6619,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       .then(function (remote) {
         var m = merge(remote);
         if (Object.keys(evGeneral || {}).length) { migrateEvGen(); m.dirty = true; }
-        if (migrateUni()) m.dirty = true;
+        if (migrateUni(true)) { m.dirty = true; m.changed = true; }
         if (m.changed) {
           persistLocalAll(); rebuildEv(); renderAll();
           if (aboOpen) renderAbos();
