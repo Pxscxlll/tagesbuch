@@ -579,6 +579,20 @@ input::-webkit-date-and-time-value { text-align: left; min-height: 1.2em; }
 .tn-t { background: none; border: 0; padding: 4px 0; text-align: left; font: inherit; color: inherit; cursor: pointer; flex: 1; min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; align-items: flex-start; }
 @media (hover: hover) { .tn-t:not(:disabled):hover { background: none; text-decoration: underline; } }
 .list li.tnote { border-top: 0; padding-top: 0; }
+/* Unteraufgaben (aufklappbar unter der Aufgabe) */
+.del.tsubb { width: auto; min-width: 32px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.del.tsubb small { font-size: .82rem; font-weight: 600; }
+.del.tsubb i { font-style: normal; transition: transform .2s; }
+.del.tsubb[aria-expanded="true"] i { transform: rotate(180deg); }
+.del.tsubb:hover, .del.tsubb[aria-expanded="true"], .del.tsubb.full { color: var(--accent); }
+.list li.tsub { display: block; border-top: 0; padding: 0 0 10px 28px; }
+.tsub .list { border-left: 2px solid var(--line); padding-left: 12px; }
+.tsub .list li { padding: 5px 0; }
+.tsub .list li .item-main { text-transform: none; letter-spacing: 0; font-size: inherit; color: inherit; font-weight: 400; cursor: pointer; }
+.tsub .list li.done .item-main { color: var(--muted); }
+.tsub .btn { height: 36px; padding: 0 12px; }
+.tsub-add { display: flex; gap: 8px; margin-top: 6px; } .tsub-add input { flex: 1; min-width: 0; } .tsub-add .btn { height: auto; min-width: 44px; }
+.list li.tsub-edit { flex-wrap: wrap; } .tsub-edit input { flex: 1 1 160px; min-width: 0; }
 .list li.tnote textarea { width: 100%; min-height: 70px; }
 .inotes-opt { display: flex; align-items: center; gap: 8px; margin-top: 12px; text-transform: none; letter-spacing: 0; font-size: 0.9rem; }
 .idea-t { background: none; border: 0; padding: 4px 0; text-align: left; font: inherit; color: inherit; cursor: pointer; flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -811,7 +825,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
 
 <main class="app">
   <header class="top">
-    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 147</span></div>
+    <div class="brand"><h1>Planner</h1><span class="ver" id="appVer">Version 148</span></div>
     <div class="top-actions">
       <span id="status" class="status" data-kind="load" role="status">Lädt …</span>
       <span id="syncInfo" class="status" role="status" hidden></span>
@@ -2301,6 +2315,10 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       if (typeof t.nb === 'string' && t.nb) o.nb = t.nb.slice(0, 30);
       if (typeof t.nbl === 'string' && t.nbl) o.nbl = t.nbl.slice(0, 40);
       if (typeof t.vb === 'string' && t.vb) o.vb = t.vb.slice(0, 30);
+      // Unteraufgaben: { id, x, done? }
+      var sb = (Array.isArray(t.subs) ? t.subs : []).filter(function (s) { return s && typeof s.id === 'string' && typeof s.x === 'string' && s.x; }).slice(0, 100)
+        .map(function (s) { var q = { id: s.id.slice(0, 20), x: s.x.slice(0, 140) }; if (s.done) q.done = 1; return q; });
+      if (sb.length) o.subs = sb;
       return o;
     }).filter(function (o, i, l) { // über 1000 Aufgaben: nur die ältesten erledigten fallen weg, nie offene
       if (l.length <= 1000 || !o.done) return true;
@@ -2604,7 +2622,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       '<span class="allgrp-n' + (full ? ' full' : '') + '">' + done + ' von ' + total + ' erledigt</span>' + (extra || '') + '</div>';
   }
   /* ---------- Feier beim Abhaken: Häkchen-Pop, Konfetti, Spruch, „… erledigt!“ ---------- */
-  var CELE_ACTS = { 'all-toggle': 1, 'uni-ttoggle': 1, 'ctoggle': 1, 'toggle': 1, 'pj-toggle': 1, 'term-tk': 1, 'pj-ltoggle': 1 }; // überall feiern (auch im Termin-Fenster), Ideen bewusst nicht
+  var CELE_ACTS = { 'all-toggle': 1, 'uni-ttoggle': 1, 'ctoggle': 1, 'toggle': 1, 'pj-toggle': 1, 'term-tk': 1, 'pj-ltoggle': 1, 'sub-toggle': 1 }; // überall feiern (auch im Termin-Fenster), Ideen bewusst nicht
   var SAYINGS = ['Erledigt, weiter so!', 'Stark!', 'Ein Punkt weniger auf der Liste.', 'Läuft bei dir.', 'Sauber gemacht!', 'Gut gemacht!'];
   var celeEls = null, celeToastT = null, celeBigT = null, fxParts = [], fxRun = false;
   function celeInit() {
@@ -2875,6 +2893,49 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     delete et.due; delete et.day; et.g = 1; if (et.from > selected) et.from = selected;
     uniEditTodo = null; todoSave((todoFind(et.id) || {}).c); refreshAfterEdit(true);
   }
+  /* ---------- Unteraufgaben (t.subs, aufklappbar) ---------- */
+  var subOpen = {}, subEdit = null, subDel = null, subDraft = {}; // subDraft: angefangener Text je Feld, übersteht das Neuzeichnen
+  function subBtn(t) {
+    var l = t.subs || [], n = l.filter(function (s) { return s.done; }).length, open = !!subOpen[t.id];
+    return '<button type="button" class="del tsubb' + (l.length && n === l.length ? ' full' : '') + '" data-act="sub-open" data-tid="' + esc(t.id) + '" aria-expanded="' + open + '" title="Unteraufgaben" aria-label="Unteraufgaben von ' + esc(t.x) + (l.length ? ', ' + n + ' von ' + l.length + ' erledigt' : '') + '">' +
+      (l.length ? '<small>' + n + '/' + l.length + '</small>' : '') + '<i aria-hidden="true">▾</i></button>';
+  }
+  function subArea(t) {
+    if (!subOpen[t.id]) return '';
+    var tid = ' data-tid="' + esc(t.id) + '"', l = t.subs || [], nid = 'subn_' + t.id;
+    var val = function (id, x) { return esc(subDraft[id] != null ? subDraft[id] : x); };
+    return '<li class="tsub">' + (l.length ? '<ul class="list">' + l.map(function (s) {
+      var at = tid + ' data-id="' + esc(s.id) + '"', cid = 'sub_' + s.id, eid = 'sube_' + s.id;
+      if (subEdit === s.id) return '<li class="tsub-edit"><input id="' + esc(eid) + '" type="text" maxlength="140" autocomplete="off" value="' + val(eid, s.x) + '" aria-label="Unteraufgabe"' + dis() + '><button type="button" class="btn" data-act="sub-save"' + at + dis() + '>Speichern</button><button type="button" class="btn ghost" data-act="sub-cancel">Abbrechen</button></li>';
+      return '<li class="' + (s.done ? 'done' : '') + '"><input type="checkbox" id="' + esc(cid) + '" data-act="sub-toggle"' + at + (s.done ? ' checked' : '') + dis() + '><label for="' + esc(cid) + '" class="item-main">' + esc(s.x) + '</label>' +
+        (subDel === s.id
+          ? '<button type="button" class="btn ghost danger" data-act="sub-del"' + at + dis() + '>Löschen</button><button type="button" class="btn ghost" data-act="sub-cancel">Abbrechen</button>'
+          : '<button type="button" class="del pen" data-act="sub-edit"' + at + ' aria-label="' + esc(s.x) + ' bearbeiten">✎</button><button type="button" class="del" data-act="sub-ask"' + at + ' aria-label="' + esc(s.x) + ' löschen">×</button>') + '</li>';
+    }).join('') + '</ul>' : '') +
+      '<div class="tsub-add"><input id="' + esc(nid) + '" type="text" maxlength="140" autocomplete="off" placeholder="Neue Unteraufgabe" aria-label="Neue Unteraufgabe" value="' + val(nid, '') + '"' + dis() + '><button type="button" class="btn" data-act="sub-add"' + tid + ' aria-label="Unteraufgabe hinzufügen"' + dis() + '>+</button></div></li>';
+  }
+  function subAction(act, b) {
+    var f = todoFind(b.dataset.tid), t = f && f.t, id = b.dataset.id, inp, x;
+    if (act === 'sub-cancel') { if (subEdit) delete subDraft['sube_' + subEdit]; subEdit = subDel = null; renderPanel(); return; }
+    if (!t) return;
+    if (act === 'sub-open') { if (subOpen[t.id]) delete subOpen[t.id]; else subOpen[t.id] = 1; subEdit = subDel = null; }
+    else if (act === 'sub-edit') { subEdit = id; subDel = null; delete subDraft['sube_' + id]; }
+    else if (act === 'sub-ask') { subDel = id; subEdit = null; }
+    else if (!ready) return;
+    else if (act === 'sub-add') {
+      inp = document.getElementById('subn_' + t.id); x = inp ? inp.value.trim().slice(0, 140) : '';
+      if (!x || (t.subs || []).length >= 100) return;
+      t.subs = (t.subs || []).concat([{ id: uid(), x: x }]); delete subDraft['subn_' + t.id]; todoSave(f.c);
+    } else if (act === 'sub-save') {
+      inp = document.getElementById('sube_' + id); x = inp ? inp.value.trim().slice(0, 140) : ''; if (!x) return;
+      (t.subs || []).forEach(function (s) { if (s.id === id) s.x = x; });
+      delete subDraft['sube_' + id]; subEdit = null; todoSave(f.c);
+    } else if (act === 'sub-del') {
+      t.subs = (t.subs || []).filter(function (s) { return s.id !== id; }); if (!t.subs.length) delete t.subs;
+      subDel = null; todoSave(f.c);
+    }
+    renderPanel();
+  }
   function todoRow(t) {
     if (uniEditTodo === t.id) {
       return '<li class="editing"><div class="panel" style="flex:1;gap:8px">' +
@@ -2889,9 +2950,10 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     var tags = uniActive() ? fachTags(t, uniView !== 'fach') : '';
     return '<li class="' + (on ? 'done' : '') + '"' + (tags && t.fa ? ' style="--fc:' + fachColor(t.fa) + '"' : '') + '><input type="checkbox" data-act="uni-ttoggle" data-tid="' + esc(t.id) + '" id="' + esc(cid) + '"' + (on ? ' checked' : '') + dis() + '>' +
       noteBtn('uni', t.id, '', '', esc(t.x) + (t.due || tags ? '<small' + (late ? ' class="late"' : '') + '>' + tags + (tags && t.due ? ' · ' : '') + (t.due ? esc(dueText(t, selected)) : '') + '</small>' : ''), t.n) +
+      subBtn(t) +
       '<button type="button" class="del pen" data-act="uni-tedit" data-tid="' + esc(t.id) + '" aria-label="' + esc(t.x) + ' bearbeiten">✎</button>' +
       '<button type="button" class="del" data-act="uni-tdel" data-tid="' + esc(t.id) + '" aria-label="' + esc(t.x) + ' löschen">×</button></li>' +
-      noteArea('uni', t.id, '', '', t.n);
+      noteArea('uni', t.id, '', '', t.n) + subArea(t);
   }
   function lessonEditRow(l) {
     var once = !!l.k;
@@ -5363,6 +5425,7 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       return;
     }
     if (/^pj-/.test(act) && pjAction(act, b)) return;
+    if (/^sub-/.test(act) && act !== 'sub-toggle') { subAction(act, b); return; }
     if (act === 'uni-view') { uniView = ['todo', 'fach', 'proj'].indexOf(b.dataset.v) >= 0 ? b.dataset.v : 'plan'; uniMsg = null; try { localStorage.setItem('tagesbuch:uniview', uniView); } catch (er) {} renderPanel(); return; }
     if (act === 'uni-tdel' && curTodoTab()) {
       var tdt = curTodoTab(), tsnap = todoList(tdt).slice();
@@ -5957,12 +6020,15 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
     if (ds.kind === 'task') commit(ds.k, 700);
     else { clearTimeout(noteSaveT); noteSaveT = setTimeout(function () { if (ds.kind === 'uni') todoSave((todoFind(ds.id) || {}).c); else savePrefs(); }, 700); }
   });
+  elPanel.addEventListener('input', function (e) { if (/^sub[ne]_/.test(e.target.id)) subDraft[e.target.id] = e.target.value; });
   elPanel.addEventListener('toggle', function (e) { if (e.target.dataset && e.target.dataset.uniDet) uniEditPlan = e.target.open; }, true);
   // Projekte: Enter speichert (Formular, Schritt bearbeiten, neuer Schritt); „Demnächst“-Zeilen per Tastatur öffnen
   elPanel.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' || !ready) return;
     if (e.target.matches && e.target.matches('.srow[data-act]')) { e.preventDefault(); e.target.click(); return; }
     if (e.target.tagName !== 'INPUT') return;
+    var sbx = e.target.type !== 'checkbox' && e.target.closest('.tsub-add, .tsub-edit');
+    if (sbx) { var sbb = sbx.querySelector('[data-act="sub-add"], [data-act="sub-save"]'); e.preventDefault(); subAction(sbb.dataset.act, sbb); return; }
     var box = e.target.closest('.pj-form, .pj-tl li.edit, .pj-medit, .pj-addp, .pj-ladd, .pj-ledit'); if (!box) return;
     var b = box.querySelector('[data-act="pj-save"], [data-act="pj-ssave"], [data-act="pj-msave"], [data-act="pj-addp"], [data-act="pj-ladd"], [data-act="pj-lsave"]');
     if (b) { e.preventDefault(); pjAction(b.dataset.act, b); }
@@ -6021,6 +6087,13 @@ body.fort:has(#gNote:not([hidden])) #scroller { padding-bottom: 12px; }
       if (!ii) return;
       if (el.checked) ii.done = 1; else delete ii.done;
       saveIdeas(); renderPanel();
+      return;
+    }
+    if (el.dataset && el.dataset.act === 'sub-toggle' && ready) { // die Hauptaufgabe bleibt bewusst unverändert
+      var sf = todoFind(el.dataset.tid), ss = sf && (sf.t.subs || []).filter(function (x) { return x.id === el.dataset.id; })[0];
+      if (!ss) return;
+      if (el.checked) ss.done = 1; else delete ss.done;
+      todoSave(sf.c); renderPanel();
       return;
     }
     if (el.dataset && el.dataset.act === 'uni-ttoggle' && ready) {
